@@ -22,7 +22,7 @@
       </nav>
       <div class="top-actions">
         <button class="top-tool" id="open-examples" type="button" aria-haspopup="dialog" disabled><span data-icon="examples"></span> Examples</button>
-        <button class="top-tool" id="open-data" type="button" aria-haspopup="dialog" disabled><span data-icon="database"></span> Data</button>
+        <button class="top-tool" id="open-data" type="button" aria-haspopup="dialog" disabled><span data-icon="tools"></span> Tools</button>
       </div>
     </div>
     <div class="journey-bar">
@@ -33,14 +33,14 @@
             <span data-icon="chevron"></span>
           </button>
         </h1>
-        <div class="journey-controls">
-          <div id="journey" role="group" aria-label="Journey">
-            <span class="context-field"><span class="context-label">From</span><span id="journey-from">Loading pathways…</span></span>
+        <button class="journey-controls" id="open-journey" type="button" aria-label="Edit journey" aria-describedby="journey" aria-haspopup="dialog" disabled>
+          <span id="journey">
+            <span class="context-field"><span class="context-label" id="journey-from-label">From</span><span id="journey-from">Loading pathways…</span></span>
             <span class="journey-arrow" data-icon="arrow"></span>
-            <span class="context-field"><span class="context-label">To</span><span id="journey-to">—</span></span>
-          </div>
-          <button class="context-edit" id="open-journey" type="button" aria-haspopup="dialog" disabled>Edit journey</button>
-        </div>
+            <span class="context-field" id="journey-destination"><span class="context-label" id="journey-to-label">To</span><span id="journey-to">—</span></span>
+          </span>
+          <span class="context-edit">Edit journey</span>
+        </button>
         <button class="context-field outage-picker" id="open-outage" type="button" aria-haspopup="dialog" disabled>
           <span class="context-label">Outage scenario</span><span class="outage-value"><i aria-hidden="true"></i><span id="outage-value">Loading…</span></span>
           <span class="outage-chevron" data-icon="chevron"></span>
@@ -92,6 +92,7 @@
               <div id="lift-peek" hidden></div>
               <div id="scene-empty" class="scene-empty">Opening the station model…</div>
             </div>
+            <section id="route-schematic" class="route-schematic" aria-label="Station route diagram" hidden></section>
             <div class="chart" id="chart" hidden>
               <canvas id="profile-canvas" role="img" aria-label="Step-free transfer profile"></canvas>
               <div id="chart-pins"></div>
@@ -180,10 +181,10 @@
     </form>
   </dialog>
   <dialog id="data-dialog" class="workbench-dialog" aria-labelledby="data-title">
-    <div class="modal-head"><h2 id="data-title">Data &amp; preferences</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close data tools"></button></div>
+    <div class="modal-head"><h2 id="data-title">Tools</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close tools"></button></div>
     <p id="station-count" class="station-count">Loading station map</p>
     <section class="data-tools">
-      <h3>Import</h3>
+      <h3>Data imports</h3>
       <div class="data-actions">
         <button class="button subtle" id="import-button" type="button"><span data-icon="upload"></span> Import GTFS</button>
         <input id="import-file" type="file" accept=".zip,application/zip" hidden>

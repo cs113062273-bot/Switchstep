@@ -15,7 +15,7 @@ npm run dev
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The browser loads the supplied station data and runs Relate inside a Web Worker. The local web server serves files. No database server, account, model download, API key or GPU is needed.
 
-Open **Examples** to load a prepared journey from **Simulated disruptions** or **Recorded MBTA incidents**. Loading an example keeps your current view. Move between **Station**, **Recovery**, **Risk analysis**, **Impact**, and **Evidence** in the navigation.
+Open **Examples** to load a prepared journey from **Simulated disruptions** or **Recorded MBTA incidents**. Loading an example keeps your current view. **Resume** restores the saved workspace. **Reset example** reloads the preset journey, outage, routing preferences and presentation. Move between **Station**, **Recovery**, **Risk analysis**, **Impact**, and **Evidence** in the navigation.
 
 | Scenario | What to try |
 |---|---|
@@ -26,11 +26,11 @@ Open **Examples** to load a prepared journey from **Simulated disruptions** or *
 | **Rail turnback recovery** · Revere Beach | Select the case, then open **Recovery**. The scheduled turnback changes direction at Wonderland, returns to Revere Beach, and reaches the street via #884 in **13m 21s**. Use **Trace journey** to follow those stages. |
 | **Conflicting accessibility records** · Copley | Open **Evidence** to compare the notice citing #976 with the GTFS accessibility record for the Boylston Street entrance. The graph shows why the two directed pathways are excluded. |
 
-**Station** offers **3D** and **Elapsed time**. In 3D, use the floor selector or **Exploded / Stacked** to inspect levels, **Pan** to move the view, **Fit** to restore the framing, and **Enlarge view** for more space. Select an elevator marker to inspect it, then choose **Focus lift** if you want to center it.
+**Station** offers **3D** and **Elapsed time**. When the route cannot be drawn in 3D, **Route diagram** opens in place with mapped stops, elevators, travel times and outage replay chapters. In 3D, use the floor selector or **Exploded / Stacked** to inspect levels, **Pan** to move the view, **Fit** to restore the framing, and **Enlarge view** for more space. Select an elevator marker to inspect it, then choose **Focus lift** if you want to center it.
 
 Select the current station on the journey bar, or press **/** to open **Find station**. Try `Aquarium` or `Franklin St`. Click **Open station** to change stations or **Start here** to set the origin. You can also use the arrow keys and **Enter**.
 
-Use **Edit journey** for the origin and destination, and **Outage scenario** to apply a simulation, archived notice, or imported equipment status. **Data** contains the routing preferences (backup time budget and walking pace), **Copy scenario**, **Export brief**, **Import GTFS** and, for an MBTA layout, **Import MBTA alert JSON**. A GTFS ZIP needs `stops.txt` and `pathways.txt`. `levels.txt`, `facilities.txt` and `feed_info.txt` add detail. The [MBTA Enhanced GTFS-Realtime snapshot](https://cdn.mbta.com/realtime/Alerts_enhanced.json) must match the loaded layout. Both imports stay in the browser. **Evidence** shows the selected Recovery route or Risk preview alongside its graph dependencies and source records.
+Select **From**, **To**, or **Edit journey** to change endpoints. Use **Outage scenario** to apply a simulation, archived notice, or imported equipment status. **Risk analysis** offers a **Backup time budget** control. **Tools** groups routing preferences, **Copy scenario** and **Export brief**, and data imports (**Import GTFS** and **Import MBTA alert JSON** for MBTA layouts). A GTFS ZIP needs `stops.txt` and `pathways.txt`. `levels.txt`, `facilities.txt` and `feed_info.txt` add detail. The [MBTA Enhanced GTFS-Realtime snapshot](https://cdn.mbta.com/realtime/Alerts_enhanced.json) must match the loaded layout. Both imports stay in the browser. **Evidence** shows the selected Recovery route or Risk preview alongside its graph dependencies and source records.
 
 ## How it uses Relate
 

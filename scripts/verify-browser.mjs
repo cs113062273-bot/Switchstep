@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const base = process.argv[2] || 'http://127.0.0.1:4173/';
-const screenshots = new URL('../artifacts/ui-round-six/', import.meta.url);
+const screenshots = new URL('../artifacts/ui-round-seven/', import.meta.url);
 await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.SWITCHSTEP_CHROMIUM,
@@ -90,7 +90,10 @@ try {
     const header = await page.locator('.journey-bar').boundingBox();
     const stage = await canvas.boundingBox();
     const workspace = await page.locator('#workspace').boundingBox();
-    assert(header.height <= 65 && stage.y - header.y - header.height < 18);
+    const canvasTop = (await page.locator('#scene-workspace').boundingBox()).y;
+    const tools = await page.locator('#scene-toolbar').boundingBox();
+    assert(header.height <= 65 && canvasTop - header.y - header.height < 18);
+    assert(tools.y + tools.height <= stage.y + 1);
     assert(stage.width >= workspace.width * .80 && stage.width <= workspace.width * .82);
     assert.equal(await nav.getByRole('button').count(), 5);
     assert.equal(await page.locator('[data-case]:visible').count(), 0);
@@ -167,15 +170,18 @@ try {
     assert.equal(await activeTab(), 'Risk analysis');
     await shot('05-risk');
     const journey = await page.locator('#journey').innerText();
-    await page.getByRole('button', { name: 'Edit journey', exact: true }).click();
+    await page.locator('#journey-to').click();
+    assert(await page.locator('#route-to').evaluate(select => document.activeElement === select));
     await shot('06-journey');
     await page.getByRole('button', { name: 'Swap origin and destination' }).click();
     assert.equal(await page.locator('#journey').innerText(), journey);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.getByRole('button', { name: 'Data', exact: true }).click();
-    await page.locator('#budget').selectOption('120');
-    await page.getByRole('button', { name: 'Apply preferences' }).click();
+    await page.locator('#risk-budget').selectOption('120');
     await ready();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    assert.equal(await page.locator('#budget').inputValue(), '120');
+    await shot('06-tools');
+    await page.keyboard.press('Escape');
     assert.equal(await activeTab(), 'Risk analysis');
     assert.equal(await page.locator('#journey').innerText(), journey);
     assert.equal(await page.locator('.frontier-point[data-risk="1"]').getAttribute('aria-pressed'), 'true');
@@ -201,10 +207,18 @@ try {
     assert.match(await page.locator('.risk-selection').innerText(), /Only mapped route[\s\S]*2m 48s[\s\S]*No path/);
     assert.equal(await page.locator('.frontier-chart:visible').count(), 0);
     await shot('08-aquarium-risk');
+    await go('Station');
+    await page.locator('#route-schematic').waitFor();
+    assert.match(await page.locator('#route-schematic').innerText(), /2m 48s[\s\S]*#915[\s\S]*#914[\s\S]*Bowdoin/);
+    assert(await page.locator('#camera-tools').isHidden());
+    assert(await page.locator('#floor-tools').isHidden());
+    await shot('08-aquarium-route');
+    await go('Risk analysis');
     await page.getByRole('button', { name: 'Show 3D', exact: true }).click();
     assert.match(await page.locator('#scene-empty').innerText(), /geometry is incomplete/);
     await page.getByRole('button', { name: 'Hide 3D', exact: true }).click();
     await go('Recovery');
+    assert.match(await page.locator('[data-option="1"]').innerText(), /Street connection unknown[\s\S]*Walk/);
     await page.locator('[data-option="1"]').click();
     assert.match(await page.locator('.selected-recovery').innerText(), /Mapped portion only[\s\S]*Street connection time unknown/);
     assert.doesNotMatch(await page.locator('.selected-recovery').innerText(), /Total from original departure/);
@@ -290,12 +304,13 @@ try {
     await ready();
     assert.equal(await page.locator('#station-title').innerText(), 'Government Center');
     assert.equal(await activeTab(), 'Impact');
-    await page.getByRole('button', { name: 'Data', exact: true }).click();
-    assert.equal(await page.locator('#budget').inputValue(), '120');
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    assert.equal(await page.locator('#budget').inputValue(), '60');
     await page.keyboard.press('Escape');
 
     await choose(0);
     assert.equal(await activeTab(), 'Impact');
+    assert.equal(await page.locator('#budget').inputValue(), '120');
     if (width === 1366) {
       await choose(3);
       await page.locator('[data-impact-lift="926"]').click();
@@ -358,6 +373,29 @@ try {
       await ready();
       assert.equal(await activeTab(), 'Impact');
       assert.equal(await page.locator('#journey-to').innerText(), from);
+      await choose(0);
+      await choose(2);
+      assert.equal(await page.locator('#outage-value').innerText(), 'No outages applied');
+      assert.equal(await page.locator('#journey-to').innerText(), from);
+      await examples.click();
+      assert.match(await page.locator('[data-case="2"]').innerText(), /Resume/);
+      await page.locator('[data-reset-case="2"]').click();
+      await ready();
+      assert.match(await page.locator('#outage-value').innerText(), /#720 \/ #721 closed/);
+      assert.equal(await page.locator('#journey-from').innerText(), from);
+      assert.equal(await activeTab(), 'Impact');
+      await go('Station');
+      await page.locator('#station-picker').click();
+      await search.fill('Andrew');
+      await page.getByRole('option', { name: 'Andrew Open station', exact: true }).click();
+      await ready();
+      await page.locator('#route-schematic').waitFor();
+      assert.match(await page.locator('#route-schematic').innerText(), /2m 44s[\s\S]*Alewife/);
+      await shot('17-andrew-route');
+      await page.getByRole('button', { name: 'Replay elevator failure', exact: true }).click();
+      await page.locator('[data-replay-step="outage"]').click();
+      assert.match(await page.locator('#route-schematic').innerText(), /Elevator unavailable/);
+      await shot('18-andrew-outage');
     }
     await page.close();
   }

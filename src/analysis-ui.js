@@ -21,6 +21,31 @@ export function directions(route, step, pointName, liftText) {
   </li>`).join('')}</ol>`;
 }
 
+export function stationRouteDiagram({ title, route, origin, status, pointName, liftText }) {
+  const steps = [];
+  for (const edge of route?.edges || []) {
+    const previous = steps.at(-1);
+    if (!edge.facility && edge.mode === 1 && previous?.mode === 1 && !previous.facility) {
+      previous.to = edge.to;
+      previous.seconds += edge.seconds;
+    } else steps.push({ ...edge });
+  }
+  return `<div class="route-sheet">
+    <header class="route-sheet-heading">
+      <div><h2>${html(title)}</h2>${status ? `<p class="route-sheet-status">${html(status)}</p>` : ''}</div>
+      ${route ? `<strong>${timeText(route.seconds)}</strong>` : ''}
+    </header>
+    ${route ? `<ol class="schematic-stops" aria-label="Route in travel order">
+      <li class="schematic-endpoint"><span class="route-dot"></span><div><small>Start</small><b>${html(pointName(origin))}</b></div></li>
+      ${steps.map(edge => `<li class="${edge.facility ? 'schematic-lift' : ''}">
+        <span class="route-dot"></span><div><small>${html(edgeAction(edge, liftText))}</small>
+          <b>${html(pointName(edge.to))}</b></div>
+        <time>${timeText(edge.seconds)}</time></li>`).join('')}
+    </ol>` : ''}
+    <footer><span>Route order · schematic</span><button type="button" class="text-button" data-view="options">View recovery →</button></footer>
+  </div>`;
+}
+
 export function frontierChart(rows, selected, label) {
   const left = 90, right = 490, top = 30, bottom = 220;
   const maxX = Math.max(...rows.map(row => row.extra));
