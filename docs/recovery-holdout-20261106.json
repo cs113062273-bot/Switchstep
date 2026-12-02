@@ -1,0 +1,334 @@
+{
+  "source": {
+    "name": "MassDOT / MBTA",
+    "url": "https://cdn.mbta.com/archive/20261106.zip",
+    "terms": "https://www.mass.gov/doc/developers-license-agreement-11132009/download",
+    "version": "Fall 2026, 2026-11-13T21:35:28+00:00, version D",
+    "from": "20261106",
+    "through": "20261111",
+    "ignoredCrossStation": 2,
+    "excludedPathways": 1249,
+    "ambiguousElevatorLegs": 2
+  },
+  "totals": {
+    "windows": 34,
+    "disconnectedDoorPlatformPairs": 252,
+    "doorwayAlternatives": 142,
+    "platformWindowsWithoutExit": 26,
+    "restoredByRail": 6,
+    "windowsWithRail": 6
+  },
+  "agencyChecks": [],
+  "recorded": [
+    {
+      "id": "1044078",
+      "station": "Quincy Center",
+      "cases": [
+        {
+          "origin": "70102",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70101",
+          "name": "Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044104",
+      "station": "Arlington",
+      "cases": [
+        {
+          "origin": "70156",
+          "name": "Park Street & North",
+          "via": [
+            "Park Street"
+          ],
+          "exit": "door-armnl-elevator",
+          "duration": 1380,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1044175",
+      "station": "Community College",
+      "cases": [
+        {
+          "origin": "70028",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70029",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044179",
+      "station": "Downtown Crossing",
+      "cases": [
+        {
+          "origin": "70077",
+          "name": "Ashmont/Braintree",
+          "via": [
+            "Broadway"
+          ],
+          "exit": "door-dwnxg-101arch",
+          "duration": 3118,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1044258",
+      "station": "Chinatown",
+      "cases": [
+        {
+          "origin": "70018",
+          "name": "Forest Hills",
+          "via": [
+            "Back Bay"
+          ],
+          "exit": "door-chncl-ogelevator",
+          "duration": 835,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1044334",
+      "station": "Roxbury Crossing",
+      "cases": [
+        {
+          "origin": "70008",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70009",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044476",
+      "station": "Malden Center",
+      "cases": [
+        {
+          "origin": "70034",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70035",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044277",
+      "station": "Community College",
+      "cases": [
+        {
+          "origin": "70028",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70029",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044537",
+      "station": "Tufts Medical Center",
+      "cases": [
+        {
+          "origin": "70017",
+          "name": "Oak Grove",
+          "via": [
+            "State"
+          ],
+          "exit": "door-tumnl-washington",
+          "duration": 1284,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1044683",
+      "station": "Braintree",
+      "cases": [
+        {
+          "origin": "70105",
+          "name": "Red Line",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "Braintree-01",
+          "name": "Track 1",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "Braintree-02",
+          "name": "Track 2",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044684",
+      "station": "Stony Brook",
+      "cases": [
+        {
+          "origin": "70004",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70005",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044786",
+      "station": "Central",
+      "cases": [
+        {
+          "origin": "70069",
+          "name": "Ashmont/Braintree",
+          "via": [
+            "Park Street"
+          ],
+          "exit": "door-cntsq-obmass",
+          "duration": 1112,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1044911",
+      "station": "Quincy Adams",
+      "cases": [
+        {
+          "origin": "70104",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70103",
+          "name": "Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044436",
+      "station": "Forest Hills",
+      "cases": [
+        {
+          "origin": "NEC-2237",
+          "name": "Commuter Rail",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "NEC-2237-03",
+          "name": "Commuter Rail - Track 3",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "NEC-2237-05",
+          "name": "Commuter Rail - Track 5",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1044979",
+      "station": "Fields Corner",
+      "cases": [
+        {
+          "origin": "70089",
+          "name": "Ashmont",
+          "via": [
+            "Shawmut"
+          ],
+          "exit": "door-fldcr-busway",
+          "duration": 963,
+          "rides": 2
+        }
+      ]
+    }
+  ]
+}

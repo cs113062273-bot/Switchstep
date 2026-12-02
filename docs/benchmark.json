@@ -1,0 +1,1851 @@
+{
+  "feed": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
+  "model": "Station entrances/platforms, directed paths and physical lift closures. Injected outages.",
+  "totals": {
+    "stations": 90,
+    "stationPairs": 5168,
+    "reachablePairs": 4902,
+    "reachablePairsAtLiftStations": 4454,
+    "singleKnownScenarios": 24212,
+    "knownStationWideOverblocks": 21574,
+    "knownNewlyUnreachable": 2638,
+    "facilityScenarios": 24212,
+    "fastestStuck": 2638,
+    "plannedStuck": 2638,
+    "fastestProtectedPairs": 2531,
+    "plannedProtectedPairs": 2531,
+    "improvedPairs": 174,
+    "changedPrimary": 174,
+    "nominalAddedSeconds": 21,
+    "finiteWorstSavedSeconds": 19
+  },
+  "frontier": {
+    "0": {
+      "protectedPairs": 2531,
+      "changedPrimary": 4,
+      "scenariosStuck": 2638
+    },
+    "30": {
+      "protectedPairs": 2531,
+      "changedPrimary": 141,
+      "scenariosStuck": 2638
+    },
+    "60": {
+      "protectedPairs": 2531,
+      "changedPrimary": 174,
+      "scenariosStuck": 2638
+    },
+    "120": {
+      "protectedPairs": 2531,
+      "changedPrimary": 188,
+      "scenariosStuck": 2638
+    }
+  },
+  "showcasePaceSensitivity": [
+    {
+      "pace": 0.6,
+      "fastest": 537,
+      "fastestWorst": 1412,
+      "planned": 537,
+      "plannedWorst": 1412
+    },
+    {
+      "pace": 0.9,
+      "fastest": 407,
+      "fastestWorst": 1004,
+      "planned": 426,
+      "plannedWorst": 426
+    },
+    {
+      "pace": 1.2,
+      "fastest": 324,
+      "fastestWorst": 324,
+      "planned": 324,
+      "plannedWorst": 324
+    }
+  ],
+  "archivedNotices": {
+    "windows": 53,
+    "stations": 30,
+    "windowsWithLostConnections": 33,
+    "windowsWithSomeConnectionsRemaining": 52,
+    "windowsWithNoLostConnections": 20,
+    "records": [
+      {
+        "id": "1046557",
+        "station": "Davis",
+        "closed": [
+          "817"
+        ],
+        "baseline": 12,
+        "available": 4,
+        "lost": 8,
+        "examples": [
+          {
+            "from": "70064",
+            "to": "5104"
+          },
+          {
+            "from": "70064",
+            "to": "door-davis-busway"
+          },
+          {
+            "from": "70063",
+            "to": "5104"
+          }
+        ]
+      },
+      {
+        "id": "1045500",
+        "station": "Assembly",
+        "closed": [
+          "717"
+        ],
+        "baseline": 12,
+        "available": 6,
+        "lost": 6,
+        "examples": [
+          {
+            "from": "door-astao-foley",
+            "to": "70278"
+          },
+          {
+            "from": "door-astao-foley",
+            "to": "70279"
+          },
+          {
+            "from": "door-astao-foley",
+            "to": "door-astao-revol"
+          }
+        ]
+      },
+      {
+        "id": "1046619",
+        "station": "Park Street",
+        "closed": [
+          "808"
+        ],
+        "baseline": 90,
+        "available": 90,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1046696",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1046790",
+        "station": "Porter",
+        "closed": [
+          "985"
+        ],
+        "baseline": 42,
+        "available": 30,
+        "lost": 12,
+        "examples": [
+          {
+            "from": "70066",
+            "to": "door-portr-elevator985"
+          },
+          {
+            "from": "70065",
+            "to": "door-portr-elevator985"
+          },
+          {
+            "from": "FR-0034",
+            "to": "door-portr-elevator985"
+          }
+        ]
+      },
+      {
+        "id": "1046824",
+        "station": "Kendall/MIT",
+        "closed": [
+          "866"
+        ],
+        "baseline": 8,
+        "available": 4,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70072",
+            "to": "door-knncl-nbhotel"
+          },
+          {
+            "from": "door-knncl-nbmain",
+            "to": "door-knncl-nbhotel"
+          },
+          {
+            "from": "door-knncl-nbhotel",
+            "to": "70072"
+          }
+        ]
+      },
+      {
+        "id": "1046867",
+        "station": "Sullivan Square",
+        "closed": [
+          "840"
+        ],
+        "baseline": 240,
+        "available": 240,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1046911",
+        "station": "Community College",
+        "closed": [
+          "933"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "door-ccmnl-main",
+            "to": "70028"
+          },
+          {
+            "from": "door-ccmnl-main",
+            "to": "70029"
+          },
+          {
+            "from": "70028",
+            "to": "door-ccmnl-main"
+          }
+        ]
+      },
+      {
+        "id": "1046914",
+        "station": "Porter",
+        "closed": [
+          "985"
+        ],
+        "baseline": 42,
+        "available": 30,
+        "lost": 12,
+        "examples": [
+          {
+            "from": "70066",
+            "to": "door-portr-elevator985"
+          },
+          {
+            "from": "70065",
+            "to": "door-portr-elevator985"
+          },
+          {
+            "from": "FR-0034",
+            "to": "door-portr-elevator985"
+          }
+        ]
+      },
+      {
+        "id": "1046912",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1046940",
+        "station": "Arlington",
+        "closed": [
+          "964"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70157",
+            "to": "door-armnl-elevator"
+          },
+          {
+            "from": "door-armnl-elevator",
+            "to": "70157"
+          },
+          {
+            "from": "door-armnl-elevator",
+            "to": "70156"
+          }
+        ]
+      },
+      {
+        "id": "1046943",
+        "station": "Prudential",
+        "closed": [
+          "917"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70239",
+            "to": "door-prmnl-prudential"
+          },
+          {
+            "from": "70240",
+            "to": "door-prmnl-prudential"
+          },
+          {
+            "from": "door-prmnl-prudential",
+            "to": "70239"
+          }
+        ]
+      },
+      {
+        "id": "1047014",
+        "station": "Chinatown",
+        "closed": [
+          "876"
+        ],
+        "baseline": 4,
+        "available": 2,
+        "lost": 2,
+        "examples": [
+          {
+            "from": "door-chncl-ogelevator",
+            "to": "70019"
+          },
+          {
+            "from": "70019",
+            "to": "door-chncl-ogelevator"
+          }
+        ]
+      },
+      {
+        "id": "1047075",
+        "station": "Broadway",
+        "closed": [
+          "867"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70082",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "70081",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "door-brdwy-main",
+            "to": "70082"
+          }
+        ]
+      },
+      {
+        "id": "1047077",
+        "station": "Revere Beach",
+        "closed": [
+          "885"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70057",
+            "to": "70058"
+          },
+          {
+            "from": "door-rbmnl-main",
+            "to": "70058"
+          },
+          {
+            "from": "70058",
+            "to": "70057"
+          }
+        ]
+      },
+      {
+        "id": "1047201",
+        "station": "Broadway",
+        "closed": [
+          "867"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70082",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "70081",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "door-brdwy-main",
+            "to": "70082"
+          }
+        ]
+      },
+      {
+        "id": "1047129",
+        "station": "Medford/Tufts",
+        "closed": [
+          "770"
+        ],
+        "baseline": 6,
+        "available": 6,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047212",
+        "station": "Central",
+        "closed": [
+          "861"
+        ],
+        "baseline": 4,
+        "available": 2,
+        "lost": 2,
+        "examples": [
+          {
+            "from": "70069",
+            "to": "door-cntsq-ibmass"
+          },
+          {
+            "from": "door-cntsq-ibmass",
+            "to": "70069"
+          }
+        ]
+      },
+      {
+        "id": "1047218",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047233",
+        "station": "Ashmont",
+        "closed": [
+          "969"
+        ],
+        "baseline": 32,
+        "available": 32,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047232",
+        "station": "Chinatown",
+        "closed": [
+          "876"
+        ],
+        "baseline": 4,
+        "available": 2,
+        "lost": 2,
+        "examples": [
+          {
+            "from": "door-chncl-ogelevator",
+            "to": "70019"
+          },
+          {
+            "from": "70019",
+            "to": "door-chncl-ogelevator"
+          }
+        ]
+      },
+      {
+        "id": "1047285",
+        "station": "South Station",
+        "closed": [
+          "901"
+        ],
+        "baseline": 930,
+        "available": 930,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047385",
+        "station": "Science Park/West End",
+        "closed": [
+          "980"
+        ],
+        "baseline": 12,
+        "available": 2,
+        "lost": 10,
+        "examples": [
+          {
+            "from": "70208",
+            "to": "70207"
+          },
+          {
+            "from": "70208",
+            "to": "door-spmnl-obrienel"
+          },
+          {
+            "from": "70208",
+            "to": "door-spmnl-nashuael"
+          }
+        ]
+      },
+      {
+        "id": "1047310",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047428",
+        "station": "Prudential",
+        "closed": [
+          "921"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70239",
+            "to": "70240"
+          },
+          {
+            "from": "70240",
+            "to": "70239"
+          },
+          {
+            "from": "70240",
+            "to": "door-prmnl-prudential"
+          }
+        ]
+      },
+      {
+        "id": "1047444",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047455",
+        "station": "Wonderland",
+        "closed": [
+          "708"
+        ],
+        "baseline": 110,
+        "available": 110,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047411",
+        "station": "Chinatown",
+        "closed": [
+          "876"
+        ],
+        "baseline": 4,
+        "available": 2,
+        "lost": 2,
+        "examples": [
+          {
+            "from": "door-chncl-ogelevator",
+            "to": "70019"
+          },
+          {
+            "from": "70019",
+            "to": "door-chncl-ogelevator"
+          }
+        ]
+      },
+      {
+        "id": "1047463",
+        "station": "Porter",
+        "closed": [
+          "987"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047457",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047578",
+        "station": "Assembly",
+        "closed": [
+          "717"
+        ],
+        "baseline": 12,
+        "available": 6,
+        "lost": 6,
+        "examples": [
+          {
+            "from": "door-astao-foley",
+            "to": "70278"
+          },
+          {
+            "from": "door-astao-foley",
+            "to": "70279"
+          },
+          {
+            "from": "door-astao-foley",
+            "to": "door-astao-revol"
+          }
+        ]
+      },
+      {
+        "id": "1047674",
+        "station": "Back Bay",
+        "closed": [
+          "853"
+        ],
+        "baseline": 240,
+        "available": 184,
+        "lost": 56,
+        "examples": [
+          {
+            "from": "23391",
+            "to": "70014"
+          },
+          {
+            "from": "23391",
+            "to": "70015"
+          },
+          {
+            "from": "door-bbsta-buswayn",
+            "to": "70014"
+          }
+        ]
+      },
+      {
+        "id": "1047673",
+        "station": "Back Bay",
+        "closed": [
+          "853"
+        ],
+        "baseline": 240,
+        "available": 184,
+        "lost": 56,
+        "examples": [
+          {
+            "from": "23391",
+            "to": "70014"
+          },
+          {
+            "from": "23391",
+            "to": "70015"
+          },
+          {
+            "from": "door-bbsta-buswayn",
+            "to": "70014"
+          }
+        ]
+      },
+      {
+        "id": "1047681",
+        "station": "Haymarket",
+        "closed": [
+          "904"
+        ],
+        "baseline": 30,
+        "available": 30,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047707",
+        "station": "Forest Hills",
+        "closed": [
+          "842"
+        ],
+        "baseline": 156,
+        "available": 84,
+        "lost": 72,
+        "examples": [
+          {
+            "from": "door-forhl-arborway",
+            "to": "door-forhl-south"
+          },
+          {
+            "from": "door-forhl-arborway",
+            "to": "70001"
+          },
+          {
+            "from": "door-forhl-arborway",
+            "to": "Forest Hills-01"
+          }
+        ]
+      },
+      {
+        "id": "1047684",
+        "station": "Aquarium",
+        "closed": [
+          "925"
+        ],
+        "baseline": 12,
+        "available": 6,
+        "lost": 6,
+        "examples": [
+          {
+            "from": "70043",
+            "to": "door-aqucl-atlanticelev"
+          },
+          {
+            "from": "door-aqucl-mcksouth",
+            "to": "door-aqucl-atlanticelev"
+          },
+          {
+            "from": "door-aqucl-atlanticelev",
+            "to": "70043"
+          }
+        ]
+      },
+      {
+        "id": "1047709",
+        "station": "Tufts Medical Center",
+        "closed": [
+          "858"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70016",
+            "to": "70017"
+          },
+          {
+            "from": "70017",
+            "to": "70016"
+          },
+          {
+            "from": "70017",
+            "to": "door-tumnl-washington"
+          }
+        ]
+      },
+      {
+        "id": "1047789",
+        "station": "Wonderland",
+        "closed": [
+          "711"
+        ],
+        "baseline": 110,
+        "available": 90,
+        "lost": 20,
+        "examples": [
+          {
+            "from": "door-wondl-nshore",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "70059",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "15796",
+            "to": "door-wondl-oceannele"
+          }
+        ]
+      },
+      {
+        "id": "1047812",
+        "station": "Revere Beach",
+        "closed": [
+          "885"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70057",
+            "to": "70058"
+          },
+          {
+            "from": "door-rbmnl-main",
+            "to": "70058"
+          },
+          {
+            "from": "70058",
+            "to": "70057"
+          }
+        ]
+      },
+      {
+        "id": "1047677",
+        "station": "World Trade Center",
+        "closed": [
+          "936"
+        ],
+        "baseline": 12,
+        "available": 6,
+        "lost": 6,
+        "examples": [
+          {
+            "from": "door-wtcst-congress",
+            "to": "74613"
+          },
+          {
+            "from": "door-wtcst-wtc",
+            "to": "74613"
+          },
+          {
+            "from": "74613",
+            "to": "door-wtcst-congress"
+          }
+        ]
+      },
+      {
+        "id": "1047862",
+        "station": "Wellington",
+        "closed": [
+          "865"
+        ],
+        "baseline": 132,
+        "available": 132,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047917",
+        "station": "Wonderland",
+        "closed": [
+          "711"
+        ],
+        "baseline": 110,
+        "available": 90,
+        "lost": 20,
+        "examples": [
+          {
+            "from": "door-wondl-nshore",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "70059",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "15796",
+            "to": "door-wondl-oceannele"
+          }
+        ]
+      },
+      {
+        "id": "1047923",
+        "station": "Wonderland",
+        "closed": [
+          "711"
+        ],
+        "baseline": 110,
+        "available": 90,
+        "lost": 20,
+        "examples": [
+          {
+            "from": "door-wondl-nshore",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "70059",
+            "to": "door-wondl-oceannele"
+          },
+          {
+            "from": "15796",
+            "to": "door-wondl-oceannele"
+          }
+        ]
+      },
+      {
+        "id": "1047953",
+        "station": "South Station",
+        "closed": [
+          "926"
+        ],
+        "baseline": 930,
+        "available": 870,
+        "lost": 60,
+        "examples": [
+          {
+            "from": "door-sstat-outmainelev",
+            "to": "door-sstat-main"
+          },
+          {
+            "from": "door-sstat-outmainelev",
+            "to": "door-sstat-deweyelev"
+          },
+          {
+            "from": "door-sstat-outmainelev",
+            "to": "door-sstat-atlantic"
+          }
+        ]
+      },
+      {
+        "id": "1048055",
+        "station": "Beachmont",
+        "closed": [
+          "886"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70055",
+            "to": "door-bmmnl-main"
+          },
+          {
+            "from": "70055",
+            "to": "70056"
+          },
+          {
+            "from": "door-bmmnl-main",
+            "to": "70055"
+          }
+        ]
+      },
+      {
+        "id": "1048092",
+        "station": "Broadway",
+        "closed": [
+          "867"
+        ],
+        "baseline": 6,
+        "available": 2,
+        "lost": 4,
+        "examples": [
+          {
+            "from": "70082",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "70081",
+            "to": "door-brdwy-main"
+          },
+          {
+            "from": "door-brdwy-main",
+            "to": "70082"
+          }
+        ]
+      },
+      {
+        "id": "1048093",
+        "station": "Lechmere",
+        "closed": [
+          "764"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1048168",
+        "station": "Wonderland",
+        "closed": [
+          "703"
+        ],
+        "baseline": 110,
+        "available": 110,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1048178",
+        "station": "Savin Hill",
+        "closed": [
+          "947"
+        ],
+        "baseline": 12,
+        "available": 6,
+        "lost": 6,
+        "examples": [
+          {
+            "from": "70088",
+            "to": "door-shmnl-sydney"
+          },
+          {
+            "from": "70087",
+            "to": "door-shmnl-sydney"
+          },
+          {
+            "from": "door-shmnl-savin",
+            "to": "door-shmnl-sydney"
+          }
+        ]
+      },
+      {
+        "id": "1048152",
+        "station": "Wellington",
+        "closed": [
+          "865"
+        ],
+        "baseline": 132,
+        "available": 132,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1048242",
+        "station": "Lechmere",
+        "closed": [
+          "762"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1048217",
+        "station": "Kenmore",
+        "closed": [
+          "948"
+        ],
+        "baseline": 42,
+        "available": 42,
+        "lost": 0,
+        "examples": []
+      },
+      {
+        "id": "1047601",
+        "station": "Copley",
+        "closed": [
+          "977"
+        ],
+        "baseline": 2,
+        "available": 0,
+        "lost": 2,
+        "examples": [
+          {
+            "from": "door-coecl-church",
+            "to": "70155"
+          },
+          {
+            "from": "70155",
+            "to": "door-coecl-church"
+          }
+        ]
+      }
+    ]
+  },
+  "featured": [
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 4",
+      "toId": "NEC-2287-04",
+      "fastest": 407,
+      "planned": 426,
+      "fastestWorst": 1004,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 5",
+      "toId": "NEC-2287-05",
+      "fastest": 407,
+      "planned": 426,
+      "fastestWorst": 1004,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 6",
+      "toId": "NEC-2287-06",
+      "fastest": 400,
+      "planned": 426,
+      "fastestWorst": 1004,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 7",
+      "toId": "NEC-2287-07",
+      "fastest": 400,
+      "planned": 426,
+      "fastestWorst": 1004,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 2",
+      "toId": "NEC-2287-02",
+      "fastest": 417,
+      "planned": 419,
+      "fastestWorst": 997,
+      "plannedWorst": 419,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Atlantic Ave",
+      "fromId": "door-sstat-bus",
+      "to": "Commuter Rail - Track 3",
+      "toId": "NEC-2287-03",
+      "fastest": 417,
+      "planned": 419,
+      "fastestWorst": 997,
+      "plannedWorst": 419,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 2",
+      "fromId": "NEC-2287-02",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 417,
+      "planned": 419,
+      "fastestWorst": 969,
+      "plannedWorst": 419,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 3",
+      "fromId": "NEC-2287-03",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 417,
+      "planned": 419,
+      "fastestWorst": 969,
+      "plannedWorst": 419,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 4",
+      "fromId": "NEC-2287-04",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 407,
+      "planned": 426,
+      "fastestWorst": 959,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 5",
+      "fromId": "NEC-2287-05",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 407,
+      "planned": 426,
+      "fastestWorst": 959,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 6",
+      "fromId": "NEC-2287-06",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 400,
+      "planned": 426,
+      "fastestWorst": 952,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "South Station",
+      "id": "place-sstat",
+      "from": "Commuter Rail - Track 7",
+      "fromId": "NEC-2287-07",
+      "to": "Atlantic Ave",
+      "toId": "door-sstat-bus",
+      "fastest": 400,
+      "planned": 426,
+      "fastestWorst": 952,
+      "plannedWorst": 426,
+      "stuckLifts": []
+    },
+    {
+      "station": "Lechmere",
+      "id": "place-lech",
+      "from": "Busway",
+      "fromId": "door-lech-busway",
+      "to": "O'Brien Hwy",
+      "toId": "door-lech-obrien",
+      "fastest": 283,
+      "planned": 335,
+      "fastestWorst": 781,
+      "plannedWorst": 335,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Blue Line Shuttle",
+      "fromId": "9070047",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 335,
+      "planned": 347,
+      "fastestWorst": 610,
+      "plannedWorst": 578,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Blue Line Shuttle",
+      "toId": "9070047",
+      "fastest": 330,
+      "planned": 351,
+      "fastestWorst": 603,
+      "plannedWorst": 592,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Blue Line Shuttle",
+      "fromId": "9070047",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 330,
+      "planned": 351,
+      "fastestWorst": 594,
+      "plannedWorst": 593,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Busway Drop-off Only",
+      "fromId": "15800",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 333,
+      "planned": 334,
+      "fastestWorst": 566,
+      "plannedWorst": 342,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wellington",
+      "id": "place-welln",
+      "from": "Station Landing, Garage",
+      "fromId": "door-welln-garage",
+      "to": "Forest Hills",
+      "toId": "70032",
+      "fastest": 440,
+      "planned": 448,
+      "fastestWorst": 542,
+      "plannedWorst": 534,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Busway Berth D",
+      "fromId": "15799",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 301,
+      "planned": 302,
+      "fastestWorst": 534,
+      "plannedWorst": 310,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 3",
+      "fromId": "70961",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 247,
+      "planned": 259,
+      "fastestWorst": 522,
+      "plannedWorst": 490,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 2",
+      "fromId": "7096",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 246,
+      "planned": 258,
+      "fastestWorst": 521,
+      "plannedWorst": 489,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Blue Line Shuttle",
+      "fromId": "9170047",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 245,
+      "planned": 257,
+      "fastestWorst": 520,
+      "plannedWorst": 488,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Busway Berth 3",
+      "toId": "70961",
+      "fastest": 242,
+      "planned": 263,
+      "fastestWorst": 515,
+      "plannedWorst": 504,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Busway Berth 2",
+      "toId": "7096",
+      "fastest": 241,
+      "planned": 262,
+      "fastestWorst": 514,
+      "plannedWorst": 503,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Blue Line Shuttle",
+      "toId": "9170047",
+      "fastest": 240,
+      "planned": 261,
+      "fastestWorst": 513,
+      "plannedWorst": 502,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 3",
+      "fromId": "70961",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 242,
+      "planned": 263,
+      "fastestWorst": 506,
+      "plannedWorst": 505,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 2",
+      "fromId": "7096",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 241,
+      "planned": 262,
+      "fastestWorst": 505,
+      "plannedWorst": 504,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 1",
+      "fromId": "7097",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 229,
+      "planned": 241,
+      "fastestWorst": 504,
+      "plannedWorst": 472,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Wonderland",
+      "toId": "70048",
+      "fastest": 212,
+      "planned": 242,
+      "fastestWorst": 504,
+      "plannedWorst": 464,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Blue Line Shuttle",
+      "fromId": "9170047",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 240,
+      "planned": 261,
+      "fastestWorst": 504,
+      "plannedWorst": 503,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Busway Berth C",
+      "fromId": "15798",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 270,
+      "planned": 271,
+      "fastestWorst": 503,
+      "plannedWorst": 279,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Busway Berth A",
+      "fromId": "15796",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 268,
+      "planned": 269,
+      "fastestWorst": 501,
+      "plannedWorst": 277,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "Busway Berth 1",
+      "toId": "7097",
+      "fastest": 224,
+      "planned": 245,
+      "fastestWorst": 497,
+      "plannedWorst": 486,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Bowdoin",
+      "fromId": "70047",
+      "to": "Wonderland",
+      "toId": "70048",
+      "fastest": 205,
+      "planned": 265,
+      "fastestWorst": 497,
+      "plannedWorst": 487,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "1 | Silver Line - SL3, Airport Shuttle",
+      "fromId": "door-aport-buses",
+      "to": "Bowdoin",
+      "toId": "70047",
+      "fastest": 219,
+      "planned": 231,
+      "fastestWorst": 494,
+      "plannedWorst": 462,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "Busway Berth 1",
+      "fromId": "7097",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 224,
+      "planned": 245,
+      "fastestWorst": 488,
+      "plannedWorst": 487,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "2 | Bremen St",
+      "fromId": "door-aport-bremen",
+      "to": "1 | Silver Line - SL3, Airport Shuttle",
+      "toId": "door-aport-buses",
+      "fastest": 214,
+      "planned": 235,
+      "fastestWorst": 487,
+      "plannedWorst": 476,
+      "stuckLifts": []
+    },
+    {
+      "station": "Airport",
+      "id": "place-aport",
+      "from": "1 | Silver Line - SL3, Airport Shuttle",
+      "fromId": "door-aport-buses",
+      "to": "2 | Bremen St",
+      "toId": "door-aport-bremen",
+      "fastest": 214,
+      "planned": 235,
+      "fastestWorst": 478,
+      "plannedWorst": 477,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Busway Berth B",
+      "fromId": "15797",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 245,
+      "planned": 246,
+      "fastestWorst": 478,
+      "plannedWorst": 254,
+      "stuckLifts": []
+    },
+    {
+      "station": "Quincy Adams",
+      "id": "place-qamnl",
+      "from": "Independence Avenue",
+      "fromId": "door-qamnl-indep",
+      "to": "Centre Street",
+      "toId": "door-qamnl-centre",
+      "fastest": 472,
+      "planned": 474,
+      "fastestWorst": 478,
+      "plannedWorst": 476,
+      "stuckLifts": []
+    },
+    {
+      "station": "Ruggles",
+      "id": "place-rugg",
+      "from": "Upper Busway",
+      "fromId": "17861",
+      "to": "Columbus Ave (Commuter Rail - Track 2)",
+      "toId": "door-rugg-track2",
+      "fastest": 394,
+      "planned": 423,
+      "fastestWorst": 471,
+      "plannedWorst": 452,
+      "stuckLifts": []
+    },
+    {
+      "station": "Ruggles",
+      "id": "place-rugg",
+      "from": "Upper Busway",
+      "fromId": "door-rugg-upper",
+      "to": "Columbus Ave (Commuter Rail - Track 2)",
+      "toId": "door-rugg-track2",
+      "fastest": 388,
+      "planned": 417,
+      "fastestWorst": 465,
+      "plannedWorst": 446,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Bowdoin",
+      "fromId": "70059",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 222,
+      "planned": 252,
+      "fastestWorst": 455,
+      "plannedWorst": 260,
+      "stuckLifts": []
+    },
+    {
+      "station": "Aquarium",
+      "id": "place-aqucl",
+      "from": "Bowdoin",
+      "fromId": "70043",
+      "to": "Wonderland",
+      "toId": "70044",
+      "fastest": 204,
+      "planned": 206,
+      "fastestWorst": 450,
+      "plannedWorst": 448,
+      "stuckLifts": []
+    },
+    {
+      "station": "Ruggles",
+      "id": "place-rugg",
+      "from": "Commuter Rail",
+      "fromId": "NEC-2265",
+      "to": "Columbus Ave (Commuter Rail - Track 2)",
+      "toId": "door-rugg-track2",
+      "fastest": 370,
+      "planned": 395,
+      "fastestWorst": 447,
+      "plannedWorst": 424,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Revere Beach",
+      "fromId": "door-wondl-revere",
+      "to": "Bowdoin",
+      "toId": "70059",
+      "fastest": 357,
+      "planned": 386,
+      "fastestWorst": 442,
+      "plannedWorst": 416,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Bowdoin",
+      "fromId": "70059",
+      "to": "Ocean Ave",
+      "toId": "door-wondl-ocean",
+      "fastest": 213,
+      "planned": 237,
+      "fastestWorst": 440,
+      "plannedWorst": 251,
+      "stuckLifts": []
+    },
+    {
+      "station": "Haymarket",
+      "id": "place-haecl",
+      "from": "Forest Hills",
+      "fromId": "70024",
+      "to": "Oak Grove",
+      "toId": "70025",
+      "fastest": 184,
+      "planned": 218,
+      "fastestWorst": 436,
+      "plannedWorst": 428,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Bowdoin",
+      "fromId": "70059",
+      "to": "Revere Beach",
+      "toId": "door-wondl-revere",
+      "fastest": 357,
+      "planned": 386,
+      "fastestWorst": 436,
+      "plannedWorst": 395,
+      "stuckLifts": []
+    },
+    {
+      "station": "Ashmont",
+      "id": "place-asmnl",
+      "from": "Peabody Square",
+      "fromId": "door-asmnl-peabody",
+      "to": "Mattapan Line",
+      "toId": "70261",
+      "fastest": 212,
+      "planned": 224,
+      "fastestWorst": 420,
+      "plannedWorst": 224,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "1300 North Shore Rd",
+      "fromId": "door-wondl-nshore",
+      "to": "Exit Only",
+      "toId": "70060",
+      "fastest": 187,
+      "planned": 229,
+      "fastestWorst": 420,
+      "plannedWorst": 237,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "Revere Beach",
+      "fromId": "door-wondl-revere",
+      "to": "1300 North Shore Rd",
+      "toId": "door-wondl-nshore",
+      "fastest": 322,
+      "planned": 363,
+      "fastestWorst": 419,
+      "plannedWorst": 393,
+      "stuckLifts": []
+    },
+    {
+      "station": "Aquarium",
+      "id": "place-aqucl",
+      "from": "Wonderland",
+      "fromId": "70044",
+      "to": "Bowdoin",
+      "toId": "70043",
+      "fastest": 204,
+      "planned": 206,
+      "fastestWorst": 418,
+      "plannedWorst": 416,
+      "stuckLifts": []
+    },
+    {
+      "station": "Ashmont",
+      "id": "place-asmnl",
+      "from": "Mattapan Line",
+      "fromId": "70261",
+      "to": "Peabody Square",
+      "toId": "door-asmnl-peabody",
+      "fastest": 212,
+      "planned": 224,
+      "fastestWorst": 410,
+      "plannedWorst": 224,
+      "stuckLifts": []
+    },
+    {
+      "station": "Orient Heights",
+      "id": "place-orhte",
+      "from": "Bennington St Busway",
+      "fromId": "5879",
+      "to": "South Busway Berth B1",
+      "toId": "15880",
+      "fastest": 213,
+      "planned": 241,
+      "fastestWorst": 407,
+      "plannedWorst": 400,
+      "stuckLifts": []
+    },
+    {
+      "station": "Orient Heights",
+      "id": "place-orhte",
+      "from": "Bennington St Busway",
+      "fromId": "5879",
+      "to": "South Busway Berth B2",
+      "toId": "15879",
+      "fastest": 213,
+      "planned": 241,
+      "fastestWorst": 407,
+      "plannedWorst": 400,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "1300 North Shore Rd",
+      "fromId": "door-wondl-nshore",
+      "to": "Ocean Ave",
+      "toId": "door-wondl-ocean",
+      "fastest": 178,
+      "planned": 214,
+      "fastestWorst": 405,
+      "plannedWorst": 228,
+      "stuckLifts": []
+    },
+    {
+      "station": "Orient Heights",
+      "id": "place-orhte",
+      "from": "Bennington St Busway",
+      "fromId": "5879",
+      "to": "Wonderland",
+      "toId": "70052",
+      "fastest": 192,
+      "planned": 215,
+      "fastestWorst": 402,
+      "plannedWorst": 358,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wonderland",
+      "id": "place-wondl",
+      "from": "1300 North Shore Rd",
+      "fromId": "door-wondl-nshore",
+      "to": "Revere Beach",
+      "toId": "door-wondl-revere",
+      "fastest": 322,
+      "planned": 363,
+      "fastestWorst": 401,
+      "plannedWorst": 372,
+      "stuckLifts": []
+    },
+    {
+      "station": "Wellington",
+      "id": "place-welln",
+      "from": "Busway Berth A1",
+      "fromId": "52710",
+      "to": "Forest Hills",
+      "toId": "70032",
+      "fastest": 296,
+      "planned": 304,
+      "fastestWorst": 398,
+      "plannedWorst": 390,
+      "stuckLifts": []
+    }
+  ],
+  "elapsedMs": 8318
+}

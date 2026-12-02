@@ -1,0 +1,22 @@
+{
+  "checked": [
+    {
+      "station": "Revere Beach",
+      "elevatorNotice": "1047077",
+      "railLegs": 2,
+      "overlappingServiceNotices": []
+    },
+    {
+      "station": "Science Park/West End",
+      "elevatorNotice": "1047385",
+      "railLegs": 2,
+      "overlappingServiceNotices": []
+    },
+    {
+      "station": "Beachmont",
+      "elevatorNotice": "1048055",
+      "railLegs": 2,
+      "overlappingServiceNotices": []
+    }
+  ]
+}
