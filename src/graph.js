@@ -44,6 +44,13 @@ RETURN w.station AS station, w.point AS point, w.title AS title, w.kind AS kind,
 ORDER BY score DESC
 `;
 
+const lexicalSearchCypher = `
+MATCH (w:Waypoint)
+SEARCH w IN (FULLTEXT INDEX waypointText FOR $text LIMIT 30) SCORE AS score
+RETURN w.station AS station, w.point AS point, w.title AS title, w.kind AS kind, score
+ORDER BY score DESC
+`;
+
 function normalized(value) {
   return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
@@ -231,8 +238,8 @@ export function getStation(query, station, closed = [], pace = 0.9) {
   return { ...header, points, lifts, edges };
 }
 
-export function searchWaypoints(query, term) {
+export function searchWaypoints(query, term, { lexical = false } = {}) {
   const clean = normalized(term);
   if (clean.length < 2) return [];
-  return query(searchCypher, { embedding: embedding(clean), text: clean }).slice(0, 9);
+  return query(lexical ? lexicalSearchCypher : searchCypher, { embedding: embedding(clean), text: clean }).slice(0, 9);
 }

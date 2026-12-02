@@ -1,9 +1,10 @@
 import init, { RelateDb } from '@relate/relate-wasm';
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { parseFeed } from './feed.js';
-import { HYBRID, archivedScenario, dependenceCypher, getStation, ingestAlerts, ingestCatalog, ingestStation, ingestTimetable, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
-import { analyze, endpoints, stationImpact } from './routing.js';
-import { archiveDetour, bostonTime } from './timetable.js';
+import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, ingestTimetable, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
+import { endpoints } from './routing.js';
+import { recoveryAnalysis } from './recovery.js';
+import { bostonTime } from './timetable.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
 const ready = init({ module_or_path: wasmUrl });
@@ -113,20 +114,10 @@ const tasks = {
     seedStation(id);
     return { at: loadedStatus.at, notices: resolveAlertSnapshot(query, id, loadedStatus.notices) };
   },
-  async rail({ id, from, to, entry, closed, pace }) {
-    await prepareNetwork();
-    const station = stationData(id, closed, pace);
-    const replay = archivedScenario(query, id, entry);
-    return archiveDetour(query, station, from, to, replay.selected.start, closed, pace, replay.selected);
-  },
-  plan({ id, from, to, closed, budget, pace }) {
-    const station = stationData(id, closed, pace);
-    return {
-      ...analyze(station, from, to, budget),
-      dependencies: query(dependenceCypher, { station: id }),
-      stationImpact: stationImpact(station),
-      activeEdges: station.edges.length - station.edges.filter(edge => edge.closed).length
-    };
+  async plan(payload) {
+    seedStation(payload.id);
+    if (payload.rail) await prepareNetwork();
+    return recoveryAnalysis(query, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
   },
   search: ({ text }) => searchWaypoints(query, text)
 };

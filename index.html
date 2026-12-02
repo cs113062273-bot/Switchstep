@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f5f4f9">
+  <meta name="theme-color" content="#101e29">
   <meta name="description" content="Plan and test step-free station transfers against elevator disruptions.">
-  <title>Switchstep · Step-free station planner</title>
+  <title>Switchstep · Step-free outage recovery</title>
   <link rel="icon" href="data:,">
   <script type="module" src="/src/app.js"></script>
 </head>
@@ -13,80 +13,87 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="./" aria-label="Switchstep home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Switchstep</span></a>
-      <span class="brand-divider"></span><span class="product">Step-free station planner</span>
+      <span class="brand-divider"></span><span class="product">Step-free outage recovery</span>
       <div class="top-actions">
         <span class="runtime" id="runtime"><i></i> Starting Relate</span>
-        <button class="button subtle" id="import-button"><span data-icon="upload"></span> Import GTFS</button>
-        <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+        <button class="button" id="station-picker" disabled><span data-icon="search"></span> Find station <span class="shortcut">/</span></button>
+        <button class="button subtle" id="open-controls" type="button">Configure</button>
       </div>
     </div>
   </header>
 
   <main class="shell">
-    <section class="station-heading" aria-label="Station">
-      <div>
-        <div class="eyebrow"><span data-icon="train"></span><span id="source-short">BOSTON TRANSIT</span></div>
-        <h1 id="station-title">South Station</h1>
-        <p>Plan a step-free transfer and see where to go if an elevator stops.</p>
-      </div>
-      <div class="station-control">
-        <span class="station-count" id="station-count">Loading station map</span>
-        <button class="button" id="station-picker" disabled><span data-icon="search"></span> Find a station or entrance <span class="shortcut">/</span></button>
-      </div>
-    </section>
-    <div class="case-row" id="cases" aria-label="Example transfers"></div>
     <div id="notice" class="notice" role="status" hidden></div>
     <div class="workspace" aria-busy="true" id="workspace">
-      <div class="primary">
+      <section class="profile" aria-labelledby="station-title">
+        <div class="station-heading">
+          <div class="eyebrow"><span id="source-short">BOSTON TRANSIT</span><span aria-hidden="true">/</span><span id="station-title">South Station</span></div>
+          <h1>Step-free outage recovery</h1>
+          <p id="journey">Loading South Station pathways</p>
+        </div>
+        <div class="scene-tools">
+          <div class="scene-mode" aria-label="Station visualization">
+            <button type="button" data-scene="model" aria-pressed="true">3D station</button>
+            <button type="button" data-scene="time" aria-pressed="false">Elapsed time</button>
+          </div>
+          <div class="scene-actions">
+            <button id="expand-floors" type="button" class="scene-action" aria-pressed="true">Exploded</button>
+            <select id="floor-focus" aria-label="Focus a station floor"><option value="">All floors</option></select>
+            <button id="reset-camera" type="button" class="scene-action" disabled>Reset view</button>
+          </div>
+        </div>
+        <div id="compare-view">
+          <div class="station-scene" id="station-scene" aria-label="Three-dimensional station pathway model">
+            <div id="scene-stage"></div>
+            <div id="scene-pins"></div>
+            <div id="lift-peek" hidden></div>
+            <div id="scene-empty" class="scene-empty">Opening the station model…</div>
+            <div class="scene-hint" id="scene-hint" hidden>Drag to orbit · Scroll to zoom · Select a lift for impact</div>
+          </div>
+            <div class="chart" id="chart" hidden>
+              <canvas id="profile-canvas" role="img" aria-label="Step-free transfer profile"></canvas>
+              <div id="chart-pins"></div>
+              <div id="chart-empty" class="chart-empty">Route profile will appear here.</div>
+            </div>
+        </div>
+        <div class="detail-view rail-view" id="rail-view" hidden></div>
+        <div class="scene-footer">
+          <div class="legend" id="legend"></div>
+          <span id="profile-context" class="sr-only"></span>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="Journey outcome">
+        <section class="summary" id="summary" aria-live="polite">
+          <p class="eyebrow">RELATE · LOCAL GRAPH</p><h2>Building the station graph</h2>
+          <p>Loading mapped pathways and recorded outages.</p>
+        </section>
+        <section id="recovery" class="recovery" aria-label="Recover this transfer" hidden></section>
+        <div class="switcher" aria-label="Journey details">
+          <button type="button" data-view="compare" aria-pressed="true">Station</button>
+          <button type="button" data-view="steps" aria-pressed="false">Directions</button>
+          <button type="button" id="rail-tab" data-view="rail" aria-pressed="false" hidden>Rail map</button>
+          <button type="button" data-view="evidence" aria-pressed="false">Graph evidence</button>
+        </div>
+      </aside>
+    </div>
+    <div class="case-row" id="cases" aria-label="Example transfers"></div>
+    <footer class="footer">
+      <div id="attribution"><strong>Station data</strong> <a href="https://www.mass.gov/lists/mbta-and-transit-data-for-developers">MassDOT / MBTA</a> · Public GTFS snapshot</div>
+      <div><a id="live-alerts" href="https://www.mbta.com/alerts/access" target="_blank" rel="noopener">Official elevator alerts <span data-icon="external"></span></a></div>
+    </footer>
+  </main>
+
+
+  <dialog id="controls-dialog" class="drawer" aria-labelledby="controls-title">
+    <div class="modal-head"><div><h2 id="controls-title">Configure journey</h2><p id="station-count">Loading station map</p></div>
+      <form method="dialog"><button class="icon-button" data-icon="close" aria-label="Close configuration"></button></form></div>
         <form class="route-form" id="route-form">
           <label>From <select id="route-from" disabled></select></label>
           <button type="button" class="icon-button swap" id="swap" aria-label="Swap origin and destination" disabled data-icon="switch"></button>
           <label>To <select id="route-to" disabled></select></label>
           <button class="button accent run" id="run" type="submit" disabled>Plan transfer <span data-icon="arrow"></span></button>
         </form>
-        <section class="summary" id="summary" aria-live="polite">
-          <div><p class="eyebrow">STEP-FREE TRANSFER</p><h2>Building the station graph</h2><p>Relate is loading the public station topology in this tab.</p></div>
-        </section>
-        <section id="recovery" class="recovery" aria-label="Recover this transfer" hidden></section>
-        <section class="profile" aria-labelledby="profile-heading">
-          <div class="panel-head">
-            <div><h2 id="profile-heading">Transfer profile</h2><p id="profile-context">Schematic by station level and travel time</p></div>
-            <div class="switcher" aria-label="Transfer view">
-              <button type="button" data-view="compare" aria-pressed="true">Compare</button>
-              <button type="button" data-view="steps" aria-pressed="false">Directions</button>
-              <button type="button" data-view="impact" aria-pressed="false">Station impact</button>
-              <button type="button" id="rail-tab" data-view="rail" aria-pressed="false" hidden>Rail detour</button>
-              <button type="button" data-view="evidence" aria-pressed="false">Evidence</button>
-            </div>
-          </div>
-          <div id="compare-view">
-            <div class="scene-tools"><div class="scene-mode" aria-label="Station visualization">
-              <button type="button" data-scene="model" aria-pressed="true">3D station</button>
-              <button type="button" data-scene="time" aria-pressed="false">Elapsed time</button>
-            </div><div class="scene-actions">
-              <button id="reset-camera" type="button" class="scene-action" disabled>Reset view</button>
-              <button id="trace-route" type="button" class="scene-action trace" disabled><span aria-hidden="true">▶</span> Trace route</button>
-            </div></div>
-            <div class="station-scene" id="station-scene" aria-label="Three-dimensional station pathway model">
-              <div id="scene-stage"></div>
-              <div id="scene-pins"></div>
-              <div id="scene-empty" class="scene-empty">Opening the station model…</div>
-              <div class="scene-hint" id="scene-hint" hidden>Drag to orbit · Select a shaft to test an outage</div>
-            </div>
-            <div class="chart" id="chart" hidden>
-              <canvas id="profile-canvas" role="img" aria-label="Step-free transfer profile"></canvas>
-              <div id="chart-pins"></div>
-              <div id="chart-empty" class="chart-empty">Route profile will appear here.</div>
-            </div>
-            <div class="legend" id="legend"></div>
-          </div>
-          <div class="detail-view" id="steps-view" hidden></div>
-          <div class="detail-view" id="impact-view" hidden></div>
-          <div class="detail-view rail-view" id="rail-view" hidden></div>
-          <div class="detail-view" id="evidence-view" hidden></div>
-        </section>
-      </div>
-      <aside class="sidebar" aria-label="Scenario controls">
         <section class="conditions">
           <div class="panel-head side-head"><div><h2>Elevator scenarios</h2><p>Set closures known before the transfer.</p></div><span class="side-icon" data-icon="lift"></span></div>
           <div class="equipment-meta" id="equipment-meta"><span>Mapped elevators</span><button type="button" class="text-button" id="reset" disabled>Reset closures</button></div>
@@ -121,14 +128,19 @@
           <button class="button" id="share" disabled><span data-icon="link"></span> Copy scenario</button>
           <button class="button" id="report" disabled><span data-icon="download"></span> Export brief</button>
         </div>
-      </aside>
-    </div>
-    <footer class="footer">
-      <div id="attribution"><strong>Station data</strong> <a href="https://www.mass.gov/lists/mbta-and-transit-data-for-developers">MassDOT / MBTA</a> · Public GTFS snapshot</div>
-      <div><a id="live-alerts" href="https://www.mbta.com/alerts/access" target="_blank" rel="noopener">Official elevator alerts <span data-icon="external"></span></a></div>
-    </footer>
-  </main>
 
+    <button class="button subtle" id="import-button" type="button"><span data-icon="upload"></span> Import GTFS</button>
+    <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+  </dialog>
+  <dialog id="inspector" class="drawer" aria-labelledby="inspector-title">
+    <div class="modal-head"><h2 id="inspector-title">Journey details</h2><form method="dialog"><button class="icon-button" data-icon="close" aria-label="Close details"></button></form></div>
+    <div class="detail-view" id="steps-view" hidden></div>
+    <div class="detail-view" id="impact-view" hidden></div>
+    <div class="detail-view" id="evidence-view" hidden></div>
+    <div class="detail-view" id="lift-view" hidden></div>
+    <div class="detail-view" id="options-view" hidden></div>
+    <div class="detail-view" id="frontier-view" hidden></div>
+  </dialog>
   <dialog id="find-dialog" aria-labelledby="find-heading">
     <div class="modal-head"><div><h2 id="find-heading">Find a station or entrance</h2><p>Search station names, street entrances and platforms.</p></div><button id="close-find" class="icon-button" data-icon="close" aria-label="Close station search"></button></div>
     <label class="search-input"><span data-icon="search"></span><input id="find-input" type="search" placeholder="e.g. Downtown Crossing, Franklin St" autocomplete="off"></label>

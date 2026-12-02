@@ -1,0 +1,186 @@
+{
+  "totals": {
+    "all": {
+      "queries": 16,
+      "lexical": {
+        "top1": 11,
+        "top3": 11,
+        "mrrAt9": 0.688
+      },
+      "hybrid": {
+        "top1": 16,
+        "top3": 16,
+        "mrrAt9": 1
+      }
+    },
+    "exact": {
+      "queries": 5,
+      "lexical": {
+        "top1": 5,
+        "top3": 5,
+        "mrrAt9": 1
+      },
+      "hybrid": {
+        "top1": 5,
+        "top3": 5,
+        "mrrAt9": 1
+      }
+    },
+    "typo": {
+      "queries": 5,
+      "lexical": {
+        "top1": 0,
+        "top3": 0,
+        "mrrAt9": 0
+      },
+      "hybrid": {
+        "top1": 5,
+        "top3": 5,
+        "mrrAt9": 1
+      }
+    },
+    "doorway": {
+      "queries": 6,
+      "lexical": {
+        "top1": 6,
+        "top3": 6,
+        "mrrAt9": 1
+      },
+      "hybrid": {
+        "top1": 6,
+        "top3": 6,
+        "mrrAt9": 1
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": "exact",
+      "text": "South Station",
+      "station": "place-sstat",
+      "point": "",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "exact",
+      "text": "Downtown Crossing",
+      "station": "place-dwnxg",
+      "point": "",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "exact",
+      "text": "Revere Beach",
+      "station": "place-rbmnl",
+      "point": "",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "exact",
+      "text": "Government Center",
+      "station": "place-gover",
+      "point": "",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "exact",
+      "text": "Copley",
+      "station": "place-coecl",
+      "point": "",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "typo",
+      "text": "downtwn crossng",
+      "station": "place-dwnxg",
+      "point": "",
+      "lexical": null,
+      "hybrid": 1
+    },
+    {
+      "group": "typo",
+      "text": "govrnment cnter",
+      "station": "place-gover",
+      "point": "",
+      "lexical": null,
+      "hybrid": 1
+    },
+    {
+      "group": "typo",
+      "text": "rever beech",
+      "station": "place-rbmnl",
+      "point": "",
+      "lexical": null,
+      "hybrid": 1
+    },
+    {
+      "group": "typo",
+      "text": "wonerland",
+      "station": "place-wondl",
+      "point": "",
+      "lexical": null,
+      "hybrid": 1
+    },
+    {
+      "group": "typo",
+      "text": "copely",
+      "station": "place-coecl",
+      "point": "",
+      "lexical": null,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "Franklin Street elevator Downtown Crossing",
+      "station": "place-dwnxg",
+      "point": "door-dwnxg-franklinelev",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "Dewey Square elevator South Station",
+      "station": "place-sstat",
+      "point": "door-sstat-deweyelev",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "TD Garden passageway elevator",
+      "station": "place-north",
+      "point": "door-north-tdgarden",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "City Hall Plaza entrance",
+      "station": "place-gover",
+      "point": "door-gover-main",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "Boston Common elevator Park Street",
+      "station": "place-pktrm",
+      "point": "door-pktrm-elevatorwb",
+      "lexical": 1,
+      "hybrid": 1
+    },
+    {
+      "group": "doorway",
+      "text": "Old South Church entrance Copley",
+      "station": "place-coecl",
+      "point": "door-coecl-church",
+      "lexical": 1,
+      "hybrid": 1
+    }
+  ]
+}

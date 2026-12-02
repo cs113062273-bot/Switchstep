@@ -10,6 +10,11 @@
     "excludedPathways": 1249,
     "ambiguousElevatorLegs": 2
   },
+  "alertSource": {
+    "name": "MassDOT / MBTA LAMP GTFS Realtime archive",
+    "url": "https://performancedata.mbta.com/lamp/tableau/alerts/LAMP_RT_ALERTS.parquet",
+    "capturedThrough": "2026-11-11T18:49:01+00:00"
+  },
   "totals": {
     "windows": 34,
     "disconnectedDoorPlatformPairs": 252,
@@ -18,11 +23,29 @@
     "restoredByRail": 6,
     "windowsWithRail": 6
   },
+  "baseline": {
+    "initiallyConnectedDoorPlatformPairs": 1628,
+    "retainedWithoutSubstitution": 1376,
+    "retainedWithSubstitution": 1518,
+    "initiallyReachablePlatformExits": 209,
+    "retainedWithoutRail": 183,
+    "retainedWithRail": 189
+  },
+  "concurrent": {
+    "windowsWithMultipleStationLifts": 1,
+    "windowsWithMultipleNetworkLifts": 33,
+    "strandedOriginCasesWithOtherStationClosures": 26,
+    "routesLostVsLocalClosuresOnly": 0,
+    "timeIncreasesVsLocalClosuresOnly": 0
+  },
   "agencyChecks": [],
   "recorded": [
     {
       "id": "1044078",
       "station": "Quincy Center",
+      "closedAtOrigin": [
+        "810"
+      ],
       "cases": [
         {
           "origin": "70102",
@@ -45,6 +68,9 @@
     {
       "id": "1044104",
       "station": "Arlington",
+      "closedAtOrigin": [
+        "963"
+      ],
       "cases": [
         {
           "origin": "70156",
@@ -61,6 +87,9 @@
     {
       "id": "1044175",
       "station": "Community College",
+      "closedAtOrigin": [
+        "933"
+      ],
       "cases": [
         {
           "origin": "70028",
@@ -83,6 +112,9 @@
     {
       "id": "1044179",
       "station": "Downtown Crossing",
+      "closedAtOrigin": [
+        "870"
+      ],
       "cases": [
         {
           "origin": "70077",
@@ -99,6 +131,9 @@
     {
       "id": "1044258",
       "station": "Chinatown",
+      "closedAtOrigin": [
+        "922"
+      ],
       "cases": [
         {
           "origin": "70018",
@@ -115,6 +150,9 @@
     {
       "id": "1044334",
       "station": "Roxbury Crossing",
+      "closedAtOrigin": [
+        "847"
+      ],
       "cases": [
         {
           "origin": "70008",
@@ -137,6 +175,9 @@
     {
       "id": "1044476",
       "station": "Malden Center",
+      "closedAtOrigin": [
+        "945"
+      ],
       "cases": [
         {
           "origin": "70034",
@@ -159,6 +200,9 @@
     {
       "id": "1044277",
       "station": "Community College",
+      "closedAtOrigin": [
+        "933"
+      ],
       "cases": [
         {
           "origin": "70028",
@@ -181,6 +225,9 @@
     {
       "id": "1044537",
       "station": "Tufts Medical Center",
+      "closedAtOrigin": [
+        "858"
+      ],
       "cases": [
         {
           "origin": "70017",
@@ -197,6 +244,9 @@
     {
       "id": "1044683",
       "station": "Braintree",
+      "closedAtOrigin": [
+        "811"
+      ],
       "cases": [
         {
           "origin": "70105",
@@ -227,6 +277,9 @@
     {
       "id": "1044684",
       "station": "Stony Brook",
+      "closedAtOrigin": [
+        "845"
+      ],
       "cases": [
         {
           "origin": "70004",
@@ -249,6 +302,9 @@
     {
       "id": "1044786",
       "station": "Central",
+      "closedAtOrigin": [
+        "861"
+      ],
       "cases": [
         {
           "origin": "70069",
@@ -265,6 +321,9 @@
     {
       "id": "1044911",
       "station": "Quincy Adams",
+      "closedAtOrigin": [
+        "736"
+      ],
       "cases": [
         {
           "origin": "70104",
@@ -287,6 +346,9 @@
     {
       "id": "1044436",
       "station": "Forest Hills",
+      "closedAtOrigin": [
+        "841"
+      ],
       "cases": [
         {
           "origin": "NEC-2237",
@@ -317,6 +379,9 @@
     {
       "id": "1044979",
       "station": "Fields Corner",
+      "closedAtOrigin": [
+        "958"
+      ],
       "cases": [
         {
           "origin": "70089",

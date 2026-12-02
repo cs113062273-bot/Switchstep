@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { archivedScenario, getStation, networkData } from '../src/graph.js';
-import { alternateEntrances, endpoints } from '../src/routing.js';
+import { endpoints, recoveryWalks } from '../src/routing.js';
 import { bostonTime, buildNetwork, CHANGE_MARGIN, explainTimetable, planTimetable } from '../src/timetable.js';
 import { followsAdvisory, reviewedExitDirections } from '../src/advisory-review.js';
 import { nativeGraph } from './native.mjs';
@@ -70,18 +70,32 @@ function rawRailOracle(edges, from, goals, date, previous, start) {
 
 const totals = { windows: archive.notices.length, disconnectedDoorPlatformPairs: 0, doorwayAlternatives: 0,
   platformWindowsWithoutExit: 0, restoredByRail: 0, windowsWithRail: 0 };
+const baseline = { initiallyConnectedDoorPlatformPairs: 0, retainedWithoutSubstitution: 0,
+  retainedWithSubstitution: 0, initiallyReachablePlatformExits: 0, retainedWithoutRail: 0, retainedWithRail: 0 };
+const concurrent = { windowsWithMultipleStationLifts: 0, windowsWithMultipleNetworkLifts: 0,
+  strandedOriginCasesWithOtherStationClosures: 0, routesLostVsLocalClosuresOnly: 0, timeIncreasesVsLocalClosuresOnly: 0 };
 const recorded = [];
 const agencyChecks = [];
 for (const item of archive.notices) {
   const raw = fixture.stations.find(row => row.id === item.station);
   const scenario = archivedScenario(query, item.station, item.entry);
+  const closures = new Map();
+  for (const notice of archive.notices) {
+    if (notice.start <= item.start && item.start < notice.end) {
+      if (!closures.has(notice.station)) closures.set(notice.station, new Set());
+      closures.get(notice.station).add(notice.lift);
+    }
+  }
+  const elsewhere = closures.size > 1;
+  if (scenario.closed.length > 1) concurrent.windowsWithMultipleStationLifts++;
+  if (elsewhere || scenario.closed.length > 1) concurrent.windowsWithMultipleNetworkLifts++;
   const station = getStation(query, item.station, scenario.closed);
   const entrances = endpoints(station).filter(point => point.kind === 'Entrance');
   const platforms = endpoints(station).filter(point => point.kind === 'Platform');
   const activeEdges = raw.edges.filter(edge => !scenario.closed.includes(edge.facility));
   const checked = reviewedExitDirections.get(item.id);
   let recovered = false;
-  let network, networkEdges, time;
+  let network, networkEdges, localOnlyEdges, time;
   const allEntrances = new Set(entrances.map(point => point.id));
   const accessFrom = new Map(entrances.map(entrance => [entrance.id, walkingClosure(activeEdges, [[entrance.id, 0]])]));
   const originalAccessFrom = new Map(entrances.map(entrance => [entrance.id, walkingClosure(raw.edges, [[entrance.id, 0]])]));
@@ -92,34 +106,43 @@ for (const item of archive.notices) {
     for (const entrance of entrances) {
       const fromDoorNominal = originalAccessFrom.get(entrance.id);
       const fromDoorActive = accessFrom.get(entrance.id);
-      for (const [from, to, blocked, oracle] of [
-        [platform.id, entrance.id, nominal.has(entrance.id) && !active.has(entrance.id), point => active.get(point)],
-        [entrance.id, platform.id, fromDoorNominal.has(platform.id) && !fromDoorActive.has(platform.id),
+      for (const [from, to, initiallyConnected, stillConnected, oracle] of [
+        [platform.id, entrance.id, nominal.has(entrance.id), active.has(entrance.id), point => active.get(point)],
+        [entrance.id, platform.id, fromDoorNominal.has(platform.id), fromDoorActive.has(platform.id),
           point => accessFrom.get(point).get(platform.id)]
       ]) {
-        if (!blocked) continue;
+        if (!initiallyConnected) continue;
+        baseline.initiallyConnectedDoorPlatformPairs++;
+        if (stillConnected) {
+          baseline.retainedWithoutSubstitution++;
+          baseline.retainedWithSubstitution++;
+          continue;
+        }
         totals.disconnectedDoorPlatformPairs++;
-        const options = alternateEntrances(station, from, to);
+        const options = recoveryWalks(station, from, to);
         const expected = entrances.map(point => ({ point: point.id, seconds: oracle(point.id) })).filter(row => row.seconds !== undefined);
-        assert.deepEqual(new Map(options.map(option => [option.point, option.route.seconds])), new Map(expected.map(row => [row.point, row.seconds])));
-        if (options.length) totals.doorwayAlternatives++;
+        assert.deepEqual(new Map(options.map(option => [option.kind === 'entrance' ? option.from : option.to, option.route.seconds])),
+          new Map(expected.map(row => [row.point, row.seconds])));
+        if (options.length) {
+          totals.doorwayAlternatives++;
+          baseline.retainedWithSubstitution++;
+        }
       }
     }
     const hadExit = entrances.some(entrance => nominal.has(entrance.id));
     const lostExit = hadExit && !entrances.some(entrance => active.has(entrance.id));
+    if (hadExit) baseline.initiallyReachablePlatformExits++;
+    if (hadExit && !lostExit) {
+      baseline.retainedWithoutRail++;
+      baseline.retainedWithRail++;
+    }
     const checkAgency = checked?.platform === platform.id;
     if (!lostExit && !checkAgency) continue;
     if (!network) {
       time = bostonTime(item.start);
       network = buildNetwork(networkData(query, time.date, time.previous, item.start, item.station, scenario.closed, .9));
-      const closures = new Map();
-      for (const notice of archive.notices) {
-        if (notice.start <= item.start && item.start < notice.end) {
-          if (!closures.has(notice.station)) closures.set(notice.station, new Set());
-          closures.get(notice.station).add(notice.lift);
-        }
-      }
       networkEdges = fixture.stations.flatMap(row => row.edges.filter(edge => !closures.get(row.id)?.has(edge.facility)));
+      if (elsewhere) localOnlyEdges = fixture.stations.flatMap(row => row.id === item.station ? activeEdges : row.edges);
     }
     const plan = explainTimetable(planTimetable(network, platform.id, allEntrances, time.seconds), network.points);
     assert.equal(plan?.arrival ?? null, rawRailOracle(networkEdges, platform.id, allEntrances, time.date, time.previous, time.seconds));
@@ -127,9 +150,16 @@ for (const item of archive.notices) {
     const via = rides.slice(0, -1).map(edge => edge.toPoint.stationName);
     if (lostExit) {
       totals.platformWindowsWithoutExit++;
+      if (elsewhere) {
+        concurrent.strandedOriginCasesWithOtherStationClosures++;
+        const localOnly = rawRailOracle(localOnlyEdges, platform.id, allEntrances, time.date, time.previous, time.seconds);
+        if (localOnly !== null && !plan) concurrent.routesLostVsLocalClosuresOnly++;
+        if (localOnly !== null && plan?.arrival > localOnly) concurrent.timeIncreasesVsLocalClosuresOnly++;
+      }
       if (rides.length) {
         recovered = true;
         totals.restoredByRail++;
+        baseline.retainedWithRail++;
       }
       cases.push({ origin: platform.id, name: platform.name, via, exit: plan?.end || null, duration: plan?.seconds ?? null, rides: rides.length });
     }
@@ -146,9 +176,9 @@ for (const item of archive.notices) {
     }
   }
   if (recovered) totals.windowsWithRail++;
-  if (cases.length) recorded.push({ id: item.id, station: raw.name, cases });
+  if (cases.length) recorded.push({ id: item.id, station: raw.name, closedAtOrigin: scenario.closed, cases });
 }
 assert.deepEqual(new Set(agencyChecks.map(row => row.id)), new Set(archive.notices.filter(row => reviewedExitDirections.has(row.id)).map(row => row.id)));
-const result = { source: fixture.source, totals, agencyChecks, recorded };
+const result = { source: fixture.source, alertSource: archive.source, totals, baseline, concurrent, agencyChecks, recorded };
 await writeFile(output, JSON.stringify(result, null, 2) + '\n');
-console.log(JSON.stringify({ feed: result.source.version, totals, agencyChecks: agencyChecks.map(({ legs, ...row }) => row) }, null, 2));
+console.log(JSON.stringify({ feed: result.source.version, totals, baseline, concurrent, agencyChecks: agencyChecks.map(({ legs, ...row }) => row) }, null, 2));

@@ -128,7 +128,7 @@ export function archiveDetour(query, station, from, to, at, closed, pace = 0.9, 
   const goals = new Set(to === ANY_EXIT
     ? choices.filter(point => point.kind === 'Entrance' && point.id !== from).map(point => point.id)
     : choices.filter(point => point.id === to && point.id !== from).map(point => point.id));
-  if (!choices.some(point => point.id === from) || !goals.size) throw new Error('Choose mapped endpoints for the rail detour.');
+  if (!station.points.some(point => point.id === from) || !goals.size) throw new Error('Choose mapped points for the rail detour.');
   const { date, previous, seconds } = bostonTime(at);
   const network = buildNetwork(networkData(query, date, previous, at, station.id, closed, pace));
   const plan = explainTimetable(planTimetable(network, from, goals, seconds), network.points);

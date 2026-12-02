@@ -15,6 +15,9 @@
     "mcp": "node scripts/mcp.mjs",
     "bench": "node scripts/benchmark.mjs",
     "bench:recovery": "node scripts/recovery-benchmark.mjs",
+    "bench:search": "node scripts/search-benchmark.mjs",
+    "verify:mcp": "node scripts/verify-mcp.mjs",
+    "verify:browser": "node scripts/verify-browser.mjs",
     "test": "node --test"
   },
   "dependencies": {
@@ -28,6 +31,7 @@
     "zod": "4.3.6"
   },
   "devDependencies": {
+    "playwright": "1.65.2",
     "vite": "7.2.7"
   }
 }

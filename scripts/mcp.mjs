@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { archivedScenario, dependenceCypher, getStation, searchWaypoints, stationAlerts } from '../src/graph.js';
 import { analyze, endpoints, stationImpact } from '../src/routing.js';
 import { archiveDetour } from '../src/timetable.js';
+import { recoveryAnalysis } from '../src/recovery.js';
 import { nativeGraph } from './native.mjs';
 
 const path = process.argv[2] || fileURLToPath(new URL('../store/mbta.rl', import.meta.url));
@@ -90,6 +91,25 @@ server.registerTool('plan_step_free_transfer', {
     restoration: result.restoration ? { ...route(result.restoration), facilities: result.restoration.facilities } : null,
     liftImpacts: result.impacts, outputIsModeled: true
   });
+});
+
+server.registerTool('recover_step_free_journey', {
+  title: 'Recover a disrupted step-free journey',
+  description: 'Rank station reroutes, replacement doorways and dated rail detours. Pass an archived entry from inspect_station or simulated lift IDs. For a surprise outage pass the failed directed edge from plan_step_free_transfer. Returns blocked pathways, mapped options, timing trade-offs and official assistance links.',
+  inputSchema: {
+    station: z.string().min(1), from: z.string().min(1), to: z.string().min(1),
+    entry: z.string().min(1).optional(), failure: z.string().min(1).optional(),
+    closed: z.array(z.string()).optional(), extraSeconds: z.number().int().min(0).max(300).optional(),
+    pace: z.number().min(.3).max(3).optional()
+  },
+  annotations: readOnly
+}, ({ station, from, to, entry, failure, closed, extraSeconds, pace }) => {
+  const { recovery, frontier, stationImpact } = recoveryAnalysis(query, {
+    id: station, from, to, entry, failure, closed, budget: extraSeconds, pace, rail: true, mbta: source.name === 'MassDOT / MBTA'
+  });
+  return response({ source, station, from, to, ...recovery, stationImpact,
+    frontier: frontier.map(({ extra, worst, seconds, edges }) => ({ extra, worst, seconds, legIds: edges.map(edge => edge.id) })),
+    outputIsModeled: true });
 });
 
 await server.connect(new StdioServerTransport());

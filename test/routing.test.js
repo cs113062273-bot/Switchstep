@@ -3,6 +3,7 @@ import test from 'node:test';
 import { parseMbtaAlertSnapshot } from '../src/alert-snapshot.js';
 import { archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, setupGraph } from '../src/graph.js';
 import { analyze, ANY_EXIT, stationImpact } from '../src/routing.js';
+import { recoveryAnalysis } from '../src/recovery.js';
 import { nativeGraph } from '../scripts/native.mjs';
 
 const point = (id, kind = 'Junction') => ({ id, name: id, kind, accessible: true, floor: 0, level: 'Ground' });
@@ -63,4 +64,23 @@ test('an imported feed applies only elevator closures active at its timestamp', 
     ]
   });
   assert.deepEqual(snapshot.notices.map(item => item.lift), ['976', '977']);
+});
+
+test('unified recovery ranks mapped alternatives and reports the actual failure landing', () => {
+  const { query } = nativeGraph();
+  setupGraph(query);
+  ingestCatalog(query, [fixture]);
+  ingestStation(query, fixture);
+  const request = { id: fixture.id, from: 'Street', to: 'Platform', failure: 'landing-platform' };
+  const { recovery, frontier } = recoveryAnalysis(query, request);
+  assert.equal(recovery.from, 'Landing');
+  assert.deepEqual(recovery.closed, ['L']);
+  assert.deepEqual(recovery.blockedLegs.map(row => row.leg), ['landing-platform', 'platform-landing']);
+  assert.equal(recovery.options[0].route.seconds, 19);
+  assert.equal(recovery.options[0].totalSeconds, 26);
+  assert.deepEqual(frontier.map(({ extra, worst }) => [extra, worst]), [[0, 26], [3, 12]]);
+  const alternate = recoveryAnalysis(query, { id: fixture.id, from: 'Platform', to: 'Street', closed: ['L'] });
+  assert.deepEqual(alternate.recovery.options.map(({ kind, to, conditional }) => [kind, to, conditional]),
+    [['exit', 'Other exit', true]]);
+  assert.equal(alternate.recovery.railStatus, 'no_compatible_service_time');
 });

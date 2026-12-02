@@ -10,6 +10,11 @@
     "excludedPathways": 1277,
     "ambiguousElevatorLegs": 2
   },
+  "alertSource": {
+    "name": "MassDOT / MBTA LAMP GTFS Realtime archive",
+    "url": "https://performancedata.mbta.com/lamp/tableau/alerts/LAMP_RT_ALERTS.parquet",
+    "capturedThrough": "2026-12-01T11:33:05+00:00"
+  },
   "totals": {
     "windows": 53,
     "disconnectedDoorPlatformPairs": 260,
@@ -17,6 +22,21 @@
     "platformWindowsWithoutExit": 30,
     "restoredByRail": 11,
     "windowsWithRail": 11
+  },
+  "baseline": {
+    "initiallyConnectedDoorPlatformPairs": 1804,
+    "retainedWithoutSubstitution": 1544,
+    "retainedWithSubstitution": 1708,
+    "initiallyReachablePlatformExits": 270,
+    "retainedWithoutRail": 240,
+    "retainedWithRail": 251
+  },
+  "concurrent": {
+    "windowsWithMultipleStationLifts": 0,
+    "windowsWithMultipleNetworkLifts": 38,
+    "strandedOriginCasesWithOtherStationClosures": 22,
+    "routesLostVsLocalClosuresOnly": 0,
+    "timeIncreasesVsLocalClosuresOnly": 0
   },
   "agencyChecks": [
     {
@@ -268,6 +288,9 @@
     {
       "id": "1046557",
       "station": "Davis",
+      "closedAtOrigin": [
+        "817"
+      ],
       "cases": [
         {
           "origin": "70064",
@@ -290,6 +313,9 @@
     {
       "id": "1046911",
       "station": "Community College",
+      "closedAtOrigin": [
+        "933"
+      ],
       "cases": [
         {
           "origin": "70028",
@@ -312,6 +338,9 @@
     {
       "id": "1046940",
       "station": "Arlington",
+      "closedAtOrigin": [
+        "964"
+      ],
       "cases": [
         {
           "origin": "70157",
@@ -334,6 +363,9 @@
     {
       "id": "1046943",
       "station": "Prudential",
+      "closedAtOrigin": [
+        "917"
+      ],
       "cases": [
         {
           "origin": "70239",
@@ -356,6 +388,9 @@
     {
       "id": "1047014",
       "station": "Chinatown",
+      "closedAtOrigin": [
+        "876"
+      ],
       "cases": [
         {
           "origin": "70019",
@@ -372,6 +407,9 @@
     {
       "id": "1047075",
       "station": "Broadway",
+      "closedAtOrigin": [
+        "867"
+      ],
       "cases": [
         {
           "origin": "70082",
@@ -394,6 +432,9 @@
     {
       "id": "1047077",
       "station": "Revere Beach",
+      "closedAtOrigin": [
+        "885"
+      ],
       "cases": [
         {
           "origin": "70058",
@@ -410,6 +451,9 @@
     {
       "id": "1047201",
       "station": "Broadway",
+      "closedAtOrigin": [
+        "867"
+      ],
       "cases": [
         {
           "origin": "70082",
@@ -432,6 +476,9 @@
     {
       "id": "1047212",
       "station": "Central",
+      "closedAtOrigin": [
+        "861"
+      ],
       "cases": [
         {
           "origin": "70069",
@@ -448,6 +495,9 @@
     {
       "id": "1047232",
       "station": "Chinatown",
+      "closedAtOrigin": [
+        "876"
+      ],
       "cases": [
         {
           "origin": "70019",
@@ -464,6 +514,9 @@
     {
       "id": "1047385",
       "station": "Science Park/West End",
+      "closedAtOrigin": [
+        "980"
+      ],
       "cases": [
         {
           "origin": "70208",
@@ -480,6 +533,9 @@
     {
       "id": "1047428",
       "station": "Prudential",
+      "closedAtOrigin": [
+        "921"
+      ],
       "cases": [
         {
           "origin": "70240",
@@ -496,6 +552,9 @@
     {
       "id": "1047411",
       "station": "Chinatown",
+      "closedAtOrigin": [
+        "876"
+      ],
       "cases": [
         {
           "origin": "70019",
@@ -512,6 +571,9 @@
     {
       "id": "1047674",
       "station": "Back Bay",
+      "closedAtOrigin": [
+        "853"
+      ],
       "cases": [
         {
           "origin": "70014",
@@ -534,6 +596,9 @@
     {
       "id": "1047673",
       "station": "Back Bay",
+      "closedAtOrigin": [
+        "853"
+      ],
       "cases": [
         {
           "origin": "70014",
@@ -556,6 +621,9 @@
     {
       "id": "1047709",
       "station": "Tufts Medical Center",
+      "closedAtOrigin": [
+        "858"
+      ],
       "cases": [
         {
           "origin": "70017",
@@ -572,6 +640,9 @@
     {
       "id": "1047812",
       "station": "Revere Beach",
+      "closedAtOrigin": [
+        "885"
+      ],
       "cases": [
         {
           "origin": "70058",
@@ -588,6 +659,9 @@
     {
       "id": "1047677",
       "station": "World Trade Center",
+      "closedAtOrigin": [
+        "936"
+      ],
       "cases": [
         {
           "origin": "74613",
@@ -604,6 +678,9 @@
     {
       "id": "1048055",
       "station": "Beachmont",
+      "closedAtOrigin": [
+        "886"
+      ],
       "cases": [
         {
           "origin": "70055",
@@ -620,6 +697,9 @@
     {
       "id": "1048092",
       "station": "Broadway",
+      "closedAtOrigin": [
+        "867"
+      ],
       "cases": [
         {
           "origin": "70082",
@@ -642,6 +722,9 @@
     {
       "id": "1047601",
       "station": "Copley",
+      "closedAtOrigin": [
+        "977"
+      ],
       "cases": [
         {
           "origin": "70155",

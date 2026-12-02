@@ -1,7 +1,7 @@
 export const timeText = seconds => seconds == null ? 'No path' :
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 
-const palette = { fast: '#777186', plan: '#603bdf', recovery: '#a54d11', blocked: '#827393' };
+const palette = { fast: '#ffbb78', plan: '#78ebc3', recovery: '#ffbb78', blocked: '#ff9088' };
 
 function routePoints(route, start, pointMap, offset = 0) {
   const points = [{ t: offset, p: pointMap.get(start) }];
@@ -52,26 +52,26 @@ export function drawProfile(canvas, result, station, origin, failure) {
     ? (top + bottom) / 2 + offset : top + (bottom - top) * levels.indexOf(floor) / (levels.length - 1) + offset;
   const x = time => left + (right - left) * time / horizon;
 
-  ctx.font = '600 10px ui-monospace, Consolas, monospace';
+  ctx.font = '600 12px ui-monospace, Consolas, monospace';
   ctx.textBaseline = 'middle';
   for (let i = 0; i <= horizon; i += ticks) {
     const position = x(i);
-    ctx.strokeStyle = '#ebe5f4';
+    ctx.strokeStyle = '#2b4755';
     ctx.beginPath();
     ctx.moveTo(position, 10);
     ctx.lineTo(position, height - 25);
     ctx.stroke();
-    ctx.fillStyle = '#675d7b';
+    ctx.fillStyle = '#bdcfd5';
     ctx.textAlign = 'center';
     ctx.fillText(i >= 60 ? (i % 60 ? timeText(i) : `${i / 60}m`) : `${i}s`, position, height - 12);
   }
   for (const floor of levels) {
-    ctx.strokeStyle = '#dcd3eb';
+    ctx.strokeStyle = '#476271';
     ctx.beginPath();
     ctx.moveTo(left - 7, y(floor));
     ctx.lineTo(right, y(floor));
     ctx.stroke();
-    ctx.fillStyle = '#615777';
+    ctx.fillStyle = '#bdcfd5';
     ctx.textAlign = 'left';
     ctx.fillText(levelTag(floor), 10, y(floor));
   }
@@ -82,7 +82,7 @@ export function drawProfile(canvas, result, station, origin, failure) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = palette[line.id];
-    ctx.setLineDash(line.id === 'recovery' || line.id === 'blocked' ? [7, 5] : []);
+    ctx.setLineDash(line.id === 'plan' ? [] : [7, 5]);
     ctx.lineWidth = line.id === 'fast' || line.id === 'blocked' ? 2.5 : 3.8;
     ctx.beginPath();
     for (let i = 0; i < line.points.length; i++) {

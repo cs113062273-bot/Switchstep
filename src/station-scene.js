@@ -2,15 +2,23 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const color = {
-  fast: 0xd5d6e7, plan: 0xaf98ff, recovery: 0xffaf69, blocked: 0xa68ac9,
-  glass: 0x32264e, edges: 0x8573b5, guide: 0x9888b9, closed: 0xffa669
+  fast: 0xffb36e, plan: 0x68e6bc, recovery: 0xffb36e, blocked: 0xff977a,
+  glass: 0x233b48, edges: 0x557e8e, guide: 0x80aab5, closed: 0xff736f
 };
-const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function routeSeries(result, origin, failure) {
+  const recommendation = result?.recommended;
+  const sameLift = recommendation?.attempts.find(item => item.facility === failure?.facility);
+  const backup = sameLift ? {
+    ...recommendation,
+    edges: [...recommendation.edges.slice(0, recommendation.edges.findIndex(edge => edge.id === sameLift.edge)),
+      ...(sameLift.recovery?.edges || [])],
+    seconds: sameLift.seconds,
+    end: sameLift.recovery?.end || sameLift.before
+  } : recommendation;
   return [
     result?.fastest && { route: result.fastest, from: origin, type: 'fast' },
-    result?.recommended && { route: result.recommended, from: origin, type: 'plan' },
+    backup && { route: backup, from: origin, type: 'plan' },
     !result?.fastest && result?.baseline && { route: result.baseline, from: origin, type: 'blocked' },
     failure?.recovery && { route: failure.recovery, from: failure.before, type: 'recovery' }
   ].filter(Boolean);
@@ -20,13 +28,20 @@ function bounds(positions) {
   return new THREE.Box3().setFromPoints(positions);
 }
 
-function positionMap(station, series) {
+function positionMap(station, series, focus, exploded) {
   const mustShow = new Set(series.flatMap(({ route, from }) => [from, ...route.edges.map(edge => edge.to)]));
-  const relevant = station.points.filter(point => mustShow.has(point.id));
+  if (focus) {
+    for (const { from, to, facility } of station.edges) {
+      if (facility === focus.id) { mustShow.add(from); mustShow.add(to); }
+    }
+    for (const id of focus.impact.endpoints) mustShow.add(id);
+  }
+  const relevant = station.points.filter(point => mustShow.has(point.id) || !series.length && point.accessible);
+
   const withCoordinates = point => Number.isFinite(point?.lat) && Number.isFinite(point?.lon);
   const anchors = relevant.filter(withCoordinates);
   if (anchors.length < 2) return null;
-  const knownFloors = new Set(relevant.filter(p => p.floor != null).map(p => p.floor));
+  const knownFloors = new Set(anchors.filter(p => p.floor != null).map(p => p.floor));
   const lat = anchors.reduce((sum, point) => sum + point.lat, 0) / anchors.length;
   const lon = anchors.reduce((sum, point) => sum + point.lon, 0) / anchors.length;
   const lngScale = Math.cos(lat * Math.PI / 180) * 111320;
@@ -50,15 +65,15 @@ function positionMap(station, series) {
       if (previous != null && previous === next) assumed.set(id, previous);
     }
   }
-  if (relevant.some(point => !withCoordinates(point) || (point.floor == null && !assumed.has(point.id)))) return null;
+  if (!knownFloors.size) return null;
   const positions = new Map();
-  const origin = Math.min(0, ...knownFloors) * floorHeight;
+  const baseFloor = Math.min(...knownFloors);
   for (const point of station.points) {
     if (!withCoordinates(point)) continue;
     const floor = point.floor ?? assumed.get(point.id);
     if (floor == null || !knownFloors.has(floor)) continue;
     const p = relative(point);
-    p.y = floor * floorHeight - origin;
+    p.y = (floor - baseFloor) * floorHeight * (exploded ? 1.48 : .38);
     positions.set(point.id, { p, floor, point });
   }
   return { positions, relevant: new Set(relevant.map(point => point.id)), floorHeight, grip, bearing };
@@ -125,8 +140,8 @@ export class StationScene {
     this.controls.minPolarAngle = 0.32;
     this.controls.maxPolarAngle = Math.PI / 2 - .06;
     this.controls.addEventListener('change', () => this.draw());
-    this.scene.add(new THREE.HemisphereLight(0xfff5ff, 0x201642, 2.05));
-    const lamp = new THREE.DirectionalLight(0xbcb5ff, 2.1);
+    this.scene.add(new THREE.HemisphereLight(0xe9fbff, 0x102130, 2.1));
+    const lamp = new THREE.DirectionalLight(0xd0efff, 1.9);
     lamp.position.set(-70, 140, 110);
     this.scene.add(lamp);
     this.anchorNodes = [];
@@ -153,6 +168,7 @@ export class StationScene {
       element.title = options.label;
       element.setAttribute('aria-label', options.label);
       element.onclick = options.action;
+      element.setAttribute('aria-pressed', String(!!options.selected));
     } else element.setAttribute('aria-hidden', 'true');
     this.pins.append(element);
     this.anchorNodes.push({ position, element });
@@ -161,8 +177,7 @@ export class StationScene {
 
   update(station, result, origin, failure, opts) {
     const series = routeSeries(result, origin, failure);
-    const data = series.length && positionMap(station, series);
-    this.stopTrace();
+    const data = positionMap(station, series, opts.focus, opts.exploded);
     if (this.group) {
       this.scene.remove(this.group);
       dispose(this.group);
@@ -170,11 +185,11 @@ export class StationScene {
     }
     this.pins.replaceChildren();
     this.anchorNodes = [];
-    this.traceData = null;
-    if (!data) { this.draw(); return false; }
+    this.floors = [];
+    this.replay = null;
+    if (!data) { this.frame = null; this.draw(); return false; }
     const { positions, relevant, floorHeight, grip, bearing } = data;
-    const model = new THREE.Group();
-    this.group = model;
+    const model = this.group = new THREE.Group();
     this.scene.add(model);
     const levels = new Map();
     for (const id of relevant) {
@@ -183,85 +198,192 @@ export class StationScene {
       if (!levels.has(item.floor)) levels.set(item.floor, []);
       levels.get(item.floor).push(item);
     }
+    const isFocused = floor => opts.focusedFloor === '' || String(floor) === opts.focusedFloor;
     const fitPoints = [];
-    const plateMaterial = new THREE.MeshStandardMaterial({ color: color.glass, metalness: .17, roughness: .76, transparent: true, opacity: .72, depthWrite: false });
-    const plateEdge = new THREE.LineBasicMaterial({ color: color.edges, transparent: true, opacity: .60 });
-    const routeShapes = new Map(series.map(({ type }) => [type, new THREE.MeshBasicMaterial({
-      color: color[type], transparent: type === 'blocked', opacity: type === 'blocked' ? .53 : 1
-    })]));
-    for (const [floor, items] of levels) {
+    const focusedPoints = [];
+    const plates = new Map();
+    for (const [floor, items] of [...levels].sort(([a], [b]) => b - a)) {
       const box = bounds(items.map(item => item.p));
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const width = Math.max(size.x + floorHeight * 1.25, floorHeight * 1.9);
-      const length = Math.max(size.z + floorHeight * .9, floorHeight * 1.5);
-      const geometry = new THREE.BoxGeometry(width, Math.max(1.15, floorHeight * .11), length);
-      const plate = new THREE.Mesh(geometry, plateMaterial);
-      plate.position.copy(center).add(new THREE.Vector3(0, -1.35, 0));
+      const width = Math.max(size.x + floorHeight * 1.36, floorHeight * 2.2);
+      const length = Math.max(size.z + floorHeight * 1.45, floorHeight * 1.8);
+      const focused = isFocused(floor);
+      const geometry = new THREE.BoxGeometry(width, Math.max(.9, floorHeight * .075), length);
+      const plate = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        color: color.glass, metalness: .24, roughness: .8, transparent: true, opacity: focused ? .86 : .13, depthWrite: false
+      }));
+      plate.position.copy(center).add(new THREE.Vector3(0, -1.2, 0));
       model.add(plate);
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), plateEdge);
-      edge.position.copy(plate.position);
-      model.add(edge);
-      const labels = items.map(item => item.point.level).filter(level => level !== 'Level unspecified');
-      const label = floor === 0 ? 'L0' : `L${floor > 0 ? '+' : ''}${floor}`;
-      const title = (labels[0] || label).replace('Commuter Rail platform', 'Street / platforms');
-      this.marker(new THREE.Vector3(center.x - width * .46, center.y - .2, center.z + length * .47), title, { className: 'level-marker' });
-      fitPoints.push(...[-1, 1].flatMap(x => [-1, 1].map(z => new THREE.Vector3(center.x + x * width / 2, center.y, center.z + z * length / 2))));
+      const outline = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({
+        color: color.edges, transparent: true, opacity: focused ? .85 : .2
+      }));
+      outline.position.copy(plate.position);
+      model.add(outline);
+      const lines = [];
+      for (let x = 1; x < 9; x++) {
+        const position = center.x + width * (x / 9 - .5);
+        lines.push(new THREE.Vector3(position, center.y - .53, center.z - length / 2),
+          new THREE.Vector3(position, center.y - .53, center.z + length / 2));
+      }
+      for (let z = 1; z < 6; z++) {
+        const position = center.z + length * (z / 6 - .5);
+        lines.push(new THREE.Vector3(center.x - width / 2, center.y - .53, position),
+          new THREE.Vector3(center.x + width / 2, center.y - .53, position));
+      }
+      model.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),
+        new THREE.LineBasicMaterial({ color: color.guide, transparent: true, opacity: focused ? .18 : .04 })));
+      const label = items.find(item => item.point.level !== 'Level unspecified')?.point.level || `L${floor}`;
+      this.floors.push({ id: floor, title: label });
+      if (focused) this.marker(new THREE.Vector3(center.x - width * .44, center.y, center.z + length * .46), label, { className: 'level-marker' });
+      const corners = [-1, 1].flatMap(x => [-1, 1].map(z => new THREE.Vector3(center.x + x * width / 2, center.y, center.z + z * length / 2)));
+      plates.set(floor, bounds(corners));
+      fitPoints.push(...corners);
+      if (focused) focusedPoints.push(...corners);
     }
-    const lines = [];
-    const sceneBounds = bounds(fitPoints);
+    const routeLifts = new Set(series.flatMap(({ route }) => route.edges.map(edge => edge.facility).filter(Boolean)));
+    const shafts = new Set();
+    const dependencyMaterial = new THREE.MeshBasicMaterial({ color: 0xff8179 });
+    const affected = new Set(opts.focus?.impact.endpoints || []);
     for (const edge of station.edges) {
       const a = positions.get(edge.from), b = positions.get(edge.to);
-      if (a && b && a.floor === b.floor && sceneBounds.containsPoint(a.p) && sceneBounds.containsPoint(b.p)) lines.push(a.p, b.p);
+      if (!a || !b || (!isFocused(a.floor) && !isFocused(b.floor))) continue;
+      const highlighted = opts.focus?.id === edge.facility;
+      const visible = plates.get(a.floor)?.containsPoint(a.p) && plates.get(b.floor)?.containsPoint(b.p);
+      if (highlighted) segment(model, a.p.clone().add(new THREE.Vector3(0, 2.65, 0)), b.p.clone().add(new THREE.Vector3(0, 2.65, 0)), grip * 1.55, dependencyMaterial);
+      if (!edge.facility || shafts.has(edge.facility) || !visible) continue;
+      shafts.add(edge.facility);
+      const failed = opts.closed.includes(edge.facility);
+      const prominent = routeLifts.has(edge.facility) || failed || highlighted;
+      const pin = prominent ? liftShaft(model, a.p, b.p, Math.max(2.1, floorHeight * .25), failed || highlighted)
+        : a.p.clone().lerp(b.p, .5);
+      const lift = station.lifts.find(item => item.id === edge.facility);
+      const title = /^\d+$/.test(edge.facility) ? `#${edge.facility}` : '↕';
+      this.marker(pin, title, {
+        className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'}`,
+        action: () => opts.onLift(edge.facility), selected: highlighted,
+        label: `Inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : ''}`
+      });
     }
-    if (lines.length) model.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),
-      new THREE.LineBasicMaterial({ color: color.guide, transparent: true, opacity: .30 })));
-    const offsets = { fast: .42, plan: 1.62, recovery: 2.3, blocked: .55 };
+    for (const id of affected) {
+      const item = positions.get(id);
+      if (!item || !isFocused(item.floor)) continue;
+      this.marker(item.p.clone().add(new THREE.Vector3(0, 2.8, 0)), item.point.name,
+        { className: 'route-marker dependency-marker' });
+    }
+
+    const objects = {};
+    const traces = {};
+    const interrupted = new THREE.MeshBasicMaterial({ color: color.fast, transparent: true, opacity: .32, depthWrite: false });
+    const failedLeg = new THREE.MeshBasicMaterial({ color: color.closed });
     for (const { route, from, type } of series) {
-      const material = routeShapes.get(type);
-      const radius = (type === 'plan' ? 1.60 : type === 'recovery' ? 1.4 : 1.02) * grip;
-      const offset = new THREE.Vector3(0, offsets[type], 0);
+      const group = new THREE.Group();
+      objects[type] = group;
+      model.add(group);
+      const offset = new THREE.Vector3(0, { fast: .68, blocked: .66, plan: 1.55, recovery: 2.48 }[type], 0);
+      const radius = grip * (type === 'plan' ? 1.55 : 1.1);
+      const material = new THREE.MeshBasicMaterial({ color: color[type], transparent: true, opacity: 1 });
+      const brokenMaterial = new THREE.MeshBasicMaterial({ color: color.closed, transparent: true, opacity: 1 });
       const trace = [];
+      let pastFailure = false;
       for (const edge of route.edges) {
-        const a = positions.get(edge.from).p.clone().add(offset);
-        const b = positions.get(edge.to).p.clone().add(offset);
-        segment(model, a, b, radius, material);
-        dot(model, a, radius * 1.08, material);
-        trace.push({ a, b, seconds: edge.seconds });
-        if (type === 'fast' && edge.facility) {
-          const selected = failure?.edge === edge.id;
-          const pin = liftShaft(model, a, b, Math.max(2.1, floorHeight * .26), selected);
-          const title = /^\d+$/.test(edge.facility) ? `#${edge.facility}` : '↕';
-          this.marker(pin, title, { className: `shaft-marker ${selected ? 'selected' : ''}`,
-            label: `Test ${opts.liftText(edge.facility)}`, action: () => opts.onFailure(edge.id) });
+        const start = positions.get(edge.from), end = positions.get(edge.to);
+        if (!start || !end) break;
+        const a = start.p.clone().add(offset), b = end.p.clone().add(offset);
+        trace.push({ a, b, seconds: edge.seconds, id: edge.id });
+        if (!isFocused(start.floor) && !isFocused(end.floor)) continue;
+        const dashed = type === 'fast' || type === 'blocked' || type === 'recovery';
+        let paint = material;
+        if (type === 'fast' && edge.id === failure?.edge) {
+          pastFailure = true;
+          paint = failedLeg;
+        } else if (type === 'fast' && pastFailure) paint = interrupted;
+        else if (type === 'blocked' && edge.closed) paint = brokenMaterial;
+        if (!dashed) segment(group, a, b, radius, paint);
+        else {
+          const divisions = Math.min(16, Math.max(1, Math.ceil(a.distanceTo(b) / (grip * 9))));
+          for (let n = 0; n < divisions; n++) {
+            segment(group, a.clone().lerp(b, n / divisions), a.clone().lerp(b, (n + .56) / divisions), radius, paint);
+          }
         }
       }
-      const initial = positions.get(from).p.clone().add(offset);
-      const goal = positions.get(route.end).p.clone().add(offset);
-      const markerSize = grip * 2.7;
-      dot(model, initial, markerSize, material);
-      dot(model, goal, markerSize, material);
-      if ((type === 'plan' || !result.recommended) && type !== 'recovery') {
-        this.marker(initial, 'Start', { className: 'route-marker start-marker' });
-        this.marker(goal, opts.destination, { className: 'route-marker end-marker' });
-      }
-      if (trace.length && (type === 'recovery' || type === 'plan' || !this.traceData)) {
-        this.traceData = { trace, seconds: route.seconds, start: initial, goal, radius: markerSize * 1.2 };
+      traces[type] = trace;
+      if (type === 'plan' || (!series.some(item => item.type === 'plan') && type !== 'recovery')) {
+        for (const [id, className] of [[from, 'start'], [route.end, 'end']]) {
+          const point = positions.get(id);
+          if (!point || !isFocused(point.floor) || affected.has(id)) continue;
+          const position = point.p.clone().add(offset);
+          dot(group, position, grip * 2.35, material);
+          const title = className === 'start' ? opts.origin || point.point.name : point.point.name;
+          this.marker(position, title, { className: `route-marker ${className}-marker` });
+        }
       }
     }
     if (failure) {
-      const p = positions.get(failure.before)?.p;
-      if (p) this.marker(p.clone().add(new THREE.Vector3(0, 1.2, 0)), 'Outage landing', { className: 'route-marker outage-marker' });
+      const originRoute = traces.fast || [];
+      const stop = originRoute.findIndex(edge => edge.id === failure.edge);
+      const approach = stop < 0 ? originRoute : originRoute.slice(0, stop);
+      const landing = positions.get(failure.before);
+      if (landing && isFocused(landing.floor)) {
+        const position = landing.p.clone().add(new THREE.Vector3(0, 1.2, 0));
+        const marker = this.marker(position, '× Outage landing', { className: 'route-marker outage-marker' });
+        const amber = dot(model, position, grip * 2.85, new THREE.MeshBasicMaterial({ color: color.fast }));
+        const mint = dot(model, position, grip * 2.85, new THREE.MeshBasicMaterial({ color: color.plan }));
+        this.replay = { objects, traces, approach, landing: position, marker, amber, mint, interrupted, failedLeg };
+        amber.visible = mint.visible = false;
+      }
     }
-    this.frame = sceneBounds;
-    this.framePoints = fitPoints;
-    const main = series.find(item => item.type === 'plan') || series[0];
-    const delta = positions.get(main.route.end).p.clone().sub(positions.get(main.from).p);
-    const view = bearing - Math.PI / 2 + .24;
-    const screenRight = new THREE.Vector3(Math.sin(view), 0, -Math.cos(view));
-    this.bearing = delta.dot(screenRight) < 0 ? bearing + Math.PI : bearing;
+    this.framePoints = focusedPoints.length ? focusedPoints : fitPoints;
+    this.frame = bounds(this.framePoints);
+    this.bearing = bearing;
     this.resetView();
     return true;
+  }
+
+  resetReplay() {
+    if (!this.replay) return;
+    const { objects, marker, amber, mint, interrupted, failedLeg } = this.replay;
+    for (const object of Object.values(objects)) object.visible = true;
+    marker.classList.remove('before-outage', 'outage-now');
+    amber.visible = mint.visible = false;
+    interrupted.opacity = .32;
+    failedLeg.color.setHex(color.closed);
+    this.draw();
+  }
+
+  replayAt(phase, fraction) {
+    if (!this.replay) return;
+    if (phase === 'complete') { this.resetReplay(); return; }
+    const { objects, traces, approach, landing, marker, amber, mint, interrupted, failedLeg } = this.replay;
+    const before = phase === 'approach';
+    const detour = phase === 'detour';
+    if (objects.recovery) objects.recovery.visible = detour;
+    if (objects.plan) objects.plan.visible = !before;
+    marker.classList.toggle('before-outage', before);
+    marker.classList.toggle('outage-now', phase === 'outage');
+    interrupted.opacity = before ? 1 : .32;
+    failedLeg.color.setHex(before ? color.fast : color.closed);
+    amber.visible = true;
+    mint.visible = !before;
+    const position = (trace, fraction, runner, fallback) => {
+      if (!trace?.length) { runner.position.copy(fallback); return; }
+      let remaining = trace.reduce((sum, edge) => sum + edge.seconds, 0) * Math.max(0, Math.min(1, fraction));
+      for (const edge of trace) {
+        if (remaining <= edge.seconds) {
+          runner.position.lerpVectors(edge.a, edge.b, remaining / Math.max(1, edge.seconds));
+          return;
+        }
+        remaining -= edge.seconds;
+      }
+      runner.position.copy(trace.at(-1).b);
+    };
+    position(before ? approach : detour ? traces.recovery : [], fraction, amber, landing);
+    if (!before) position(traces.plan, detour ? fraction : 0, mint, landing);
+    this.draw();
+  }
+
+  stopTrace() {
+    this.resetReplay();
   }
 
   resetView() {
@@ -314,57 +436,4 @@ export class StationScene {
     }
   }
 
-  stopTrace() {
-    cancelAnimationFrame(this.traceFrame);
-    if (this.runner) {
-      this.group.remove(this.runner);
-      dispose(this.runner);
-      this.runner = null;
-    }
-    if (this.trail) {
-      this.group.remove(this.trail);
-      dispose(this.trail);
-      this.trail = null;
-    }
-  }
-
-  traceRoute() {
-    if (!this.traceData) return;
-    this.stopTrace();
-    const { trace, seconds, start, goal, radius } = this.traceData;
-    this.runner = dot(this.group, start, radius, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    if (reduced.matches) {
-      this.runner.position.copy(goal);
-      this.draw();
-      return;
-    }
-    const length = THREE.MathUtils.clamp(seconds * 14, 2900, 9000);
-    const attributes = new THREE.BufferAttribute(new Float32Array((trace.length + 1) * 3), 3);
-    const trail = new THREE.BufferGeometry().setAttribute('position', attributes);
-    trail.setDrawRange(0, 0);
-    this.trail = new THREE.Line(trail, new THREE.LineBasicMaterial({ color: 0xf1e8ff, depthTest: false, transparent: true, opacity: .82 }));
-    this.trail.frustumCulled = false;
-    this.group.add(this.trail);
-    const began = performance.now();
-    const step = now => {
-      const fraction = Math.min(1, Math.max(0, (now - began) / length));
-      let elapsed = seconds * fraction;
-      let edge = trace[0];
-      let completed = 0;
-      for (const item of trace) {
-        edge = item;
-        attributes.setXYZ(completed, item.a.x, item.a.y + .28, item.a.z);
-        completed++;
-        if (elapsed <= edge.seconds) break;
-        elapsed -= edge.seconds;
-      }
-      this.runner.position.lerpVectors(edge.a, edge.b, Math.min(1, elapsed / edge.seconds));
-      attributes.setXYZ(completed, this.runner.position.x, this.runner.position.y + .28, this.runner.position.z);
-      attributes.needsUpdate = true;
-      trail.setDrawRange(0, completed + 1);
-      this.draw();
-      if (fraction < 1) this.traceFrame = requestAnimationFrame(step);
-    };
-    this.traceFrame = requestAnimationFrame(step);
-  }
 }
