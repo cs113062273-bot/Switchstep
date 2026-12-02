@@ -44,8 +44,12 @@ function platformInset(items, center, width, depth, floorHeight) {
     width: insetWidth, depth: insetDepth };
 }
 
-function positionMap(station, series, focus, exploded) {
+function positionMap(station, series, focus, exploded, highlightedLeg, reference) {
   const mustShow = new Set(series.flatMap(({ route, from }) => [from, ...route.edges.map(edge => edge.to)]));
+  if (highlightedLeg) {
+    mustShow.add(highlightedLeg.from);
+    mustShow.add(highlightedLeg.to);
+  }
   if (focus) {
     for (const { from, to, facility } of station.edges) {
       if (facility === focus.id) { mustShow.add(from); mustShow.add(to); }
@@ -58,18 +62,19 @@ function positionMap(station, series, focus, exploded) {
   const anchors = relevant.filter(withCoordinates);
   if (anchors.length < 2) return null;
   const knownFloors = new Set(anchors.filter(p => p.floor != null).map(p => p.floor));
-  const lat = anchors.reduce((sum, point) => sum + point.lat, 0) / anchors.length;
-  const lon = anchors.reduce((sum, point) => sum + point.lon, 0) / anchors.length;
+  const lat = reference?.lat ?? anchors.reduce((sum, point) => sum + point.lat, 0) / anchors.length;
+  const lon = reference?.lon ?? anchors.reduce((sum, point) => sum + point.lon, 0) / anchors.length;
   const lngScale = Math.cos(lat * Math.PI / 180) * 111320;
   const relative = p => new THREE.Vector3((p.lon - lon) * lngScale, 0, (lat - p.lat) * 111320);
   const relativeAnchors = anchors.map(relative);
   const footprint = bounds(relativeAnchors).getSize(new THREE.Vector3());
-  const xx = relativeAnchors.reduce((sum, p) => sum + p.x * p.x, 0);
-  const zz = relativeAnchors.reduce((sum, p) => sum + p.z * p.z, 0);
-  const xz = relativeAnchors.reduce((sum, p) => sum + p.x * p.z, 0);
-  const bearing = .5 * Math.atan2(2 * xz, xx - zz);
-  const floorHeight = THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .14, 6, 24);
-  const grip = THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .003, .35, .8);
+  const centered = reference ? [] : relativeAnchors;
+  const xx = centered.reduce((sum, p) => sum + p.x * p.x, 0);
+  const zz = centered.reduce((sum, p) => sum + p.z * p.z, 0);
+  const xz = centered.reduce((sum, p) => sum + p.x * p.z, 0);
+  const bearing = reference?.bearing ?? .5 * Math.atan2(2 * xz, xx - zz);
+  const floorHeight = reference?.floorHeight ?? THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .14, 6, 24);
+  const grip = reference?.grip ?? THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .003, .35, .8);
   const assumed = new Map();
   const input = new Map(station.points.map(point => [point.id, point]));
   for (const { route, from } of series) {
@@ -83,7 +88,7 @@ function positionMap(station, series, focus, exploded) {
   }
   if (!knownFloors.size) return null;
   const positions = new Map();
-  const baseFloor = Math.min(...knownFloors);
+  const baseFloor = reference?.baseFloor ?? Math.min(...knownFloors);
   for (const point of station.points) {
     if (!withCoordinates(point)) continue;
     const floor = point.floor ?? assumed.get(point.id);
@@ -92,7 +97,10 @@ function positionMap(station, series, focus, exploded) {
     p.y = (floor - baseFloor) * floorHeight * (exploded ? station.id === 'place-sstat' ? .96 : 1.48 : .38);
     positions.set(point.id, { p, floor, point });
   }
-  return { positions, relevant: new Set(relevant.map(point => point.id)), floorHeight, grip, bearing };
+  return {
+    positions, relevant: new Set(relevant.map(point => point.id)),
+    reference: { lat, lon, baseFloor, floorHeight, grip, bearing }
+  };
 }
 
 function segment(parent, start, end, radius, material) {
@@ -152,6 +160,7 @@ export class StationScene {
     this.controls.minPolarAngle = 0.32;
     this.controls.maxPolarAngle = Math.PI / 2 - .06;
     this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('start', () => this.cancelFocus());
     this.setPanMode(false);
     this.scene.add(new THREE.HemisphereLight(0xe5f1f7, 0x283c48, 1.45));
     const key = this.keyLight = new THREE.DirectionalLight(0xfff3df, 1.35);
@@ -170,6 +179,7 @@ export class StationScene {
       const step = directions[event.key];
       if (!step) return;
       event.preventDefault();
+      this.cancelFocus();
       if (this.panMode || event.shiftKey) {
         const viewHeight = (this.camera.top - this.camera.bottom) / this.camera.zoom;
         const distance = 30 * viewHeight / Math.max(1, stage.clientHeight);
@@ -215,6 +225,8 @@ export class StationScene {
   }
 
   clear() {
+    this.cancelFocus();
+    this.selectionCenter = null;
     if (this.group) {
       this.scene.remove(this.group);
       dispose(this.group);
@@ -229,11 +241,25 @@ export class StationScene {
   }
 
   update(station, result, origin, failure, opts) {
-    const series = routeSeries(result, origin, failure);
-    const data = positionMap(station, series, opts.focus, opts.exploded);
+    const series = opts.preview ? [opts.preview] : routeSeries(result, origin, failure);
+    const highlighted = opts.highlightedLeg && station.edges.find(edge => edge.id === opts.highlightedLeg);
+    const data = positionMap(station, series, opts.focus, opts.exploded, highlighted, opts.camera?.reference);
+    this.compact = opts.compact;
+    this.stage.removeAttribute('data-selected-leg');
     this.clear();
     if (!data) { this.draw(); return false; }
-    const { positions, relevant, floorHeight, grip, bearing } = data;
+    const { positions, relevant, reference } = data;
+    const { floorHeight, grip, bearing } = this.reference = reference;
+    const pathAvailable = ({ from, to }) => {
+      const start = positions.get(from)?.p;
+      const end = positions.get(to)?.p;
+      return Boolean(start && end && start.distanceToSquared(end) >= .0025);
+    };
+    const focusEdges = opts.focus ? station.edges.filter(edge => edge.facility === opts.focus.id) : [];
+    if (series.length && !series.some(({ route }) => route.edges.some(pathAvailable)) && !focusEdges.some(pathAvailable)) {
+      this.draw();
+      return false;
+    }
     const model = this.group = new THREE.Group();
     this.scene.add(model);
     const levels = new Map();
@@ -336,8 +362,9 @@ export class StationScene {
     for (const id of affected) {
       const item = positions.get(id);
       if (!item || !isFocused(item.floor)) continue;
-      this.marker(item.p.clone().add(new THREE.Vector3(0, 2.8, 0)), item.point.name,
-        { className: 'route-marker dependency-marker' });
+      const position = item.p.clone().add(new THREE.Vector3(0, 2.8, 0));
+      dot(model, position, grip * 1.1, dependencyMaterial);
+      this.marker(position, item.point.name, { className: 'route-marker dependency-marker' });
     }
 
     const objects = {};
@@ -392,8 +419,8 @@ export class StationScene {
     if (failure) {
       const approach = (traces.fast || []).filter(edge => edge.start < failure.prefix);
       const landing = positions.get(failure.before);
-      const marker = landing && isFocused(landing.floor) && this.marker(
-        landing.p.clone().add(new THREE.Vector3(0, 1.2, 0)), '× Elevator blocked', { className: 'route-marker outage-marker replay-pin-hidden' });
+      const marker = landing && isFocused(landing.floor) ? this.marker(
+        landing.p.clone().add(new THREE.Vector3(0, 1.2, 0)), '× Elevator blocked', { className: 'route-marker outage-marker replay-pin-hidden' }) : null;
       const backupRoute = series.find(item => item.type === 'plan')?.route;
       this.replay = {
         objects, marker, incidentShaft,
@@ -409,6 +436,28 @@ export class StationScene {
     this.bearing = bearing;
     this.lightModel(bounds(fitPoints));
     this.resetView();
+    if (opts.camera) this.restoreCamera(opts.camera);
+    if (highlighted) {
+      const start = positions.get(highlighted.from), end = positions.get(highlighted.to);
+      if (start && end) {
+        const startWorld = start.p.clone().add(new THREE.Vector3(0, 3, 0));
+        const endWorld = end.p.clone().add(new THREE.Vector3(0, 3, 0));
+        const paint = new THREE.MeshBasicMaterial({ color: 0xe6fff6, depthTest: false, depthWrite: false });
+        segment(model, startWorld, endWorld, grip * 1.55, paint);
+        dot(model, startWorld, grip * 2.2, paint);
+        dot(model, endWorld, grip * 2.2, paint);
+        this.selectionCenter = startWorld.clone().lerp(endWorld, .5);
+        this.stage.dataset.selectedLeg = highlighted.id;
+        this.draw();
+      }
+    }
+    if (!this.selectionCenter && !highlighted && focusEdges.some(pathAvailable)) {
+      const points = focusEdges.filter(pathAvailable).flatMap(edge => [positions.get(edge.from).p, positions.get(edge.to).p]);
+      this.selectionCenter = bounds(points).getCenter(new THREE.Vector3());
+    } else if (!this.selectionCenter && !highlighted && opts.preview) {
+      const points = opts.preview.route.edges.filter(pathAvailable).flatMap(edge => [positions.get(edge.from).p, positions.get(edge.to).p]);
+      if (points.length) this.selectionCenter = bounds(points).getCenter(new THREE.Vector3());
+    }
     return true;
   }
 
@@ -461,7 +510,49 @@ export class StationScene {
     key.shadow.needsUpdate = true;
   }
 
+  saveCamera() {
+    if (!this.frame) return null;
+    return {
+      position: this.camera.position.clone(), target: this.controls.target.clone(), zoom: this.camera.zoom,
+      width: this.fitWidth, height: this.fitHeight, reference: this.reference
+    };
+  }
+
+  restoreCamera({ position, target, zoom, width, height }) {
+    this.fitWidth = width;
+    this.fitHeight = height;
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+    this.camera.zoom = zoom;
+    this.controls.update();
+    this.resize();
+  }
+
+  cancelFocus() {
+    cancelAnimationFrame(this.focusFrame);
+    this.focusFrame = 0;
+  }
+
+  focusSelection(reducedMotion = false) {
+    if (!this.selectionCenter) return;
+    this.cancelFocus();
+    const started = performance.now();
+    const target = this.controls.target.clone();
+    const position = this.camera.position.clone();
+    const offset = this.selectionCenter.clone().sub(target);
+    const tick = now => {
+      const progress = reducedMotion ? 1 : Math.min(1, (now - started) / 380);
+      const fraction = 1 - (1 - progress) ** 3;
+      this.controls.target.copy(target).addScaledVector(offset, fraction);
+      this.camera.position.copy(position).addScaledVector(offset, fraction);
+      this.controls.update();
+      this.focusFrame = progress < 1 ? requestAnimationFrame(tick) : 0;
+    };
+    tick(started);
+  }
+
   resetView() {
+    this.cancelFocus();
     if (!this.frame) return;
     const center = this.frame.getCenter(new THREE.Vector3());
     const size = this.frame.getSize(new THREE.Vector3());
@@ -489,7 +580,7 @@ export class StationScene {
     const width = this.stage.clientWidth;
     const height = this.stage.clientHeight;
     const aspect = width / height;
-    const extent = Math.max(this.fitHeight / .81, this.fitWidth / (aspect * .80), 4);
+    const extent = Math.max(this.fitHeight / .81, this.fitWidth / (aspect * (this.compact ? .69 : .80)), 4);
     this.camera.left = -extent * aspect;
     this.camera.right = extent * aspect;
     this.camera.top = extent;
@@ -509,11 +600,42 @@ export class StationScene {
       return;
     }
     this.renderer.render(this.scene, this.camera);
+    const dependencies = [];
     for (const { position, element } of this.anchorNodes) {
       const { x, y } = position.clone().project(this.camera);
-      element.style.left = `${(x + 1) * width * .5}px`;
+      const isLevel = element.classList.contains('level-marker');
+      let left = (x + 1) * width * .5;
+      if (this.compact && isLevel) left = Math.min(width - 86, Math.max(32, left));
+      element.style.left = `${left}px`;
       element.style.top = `${(1 - y) * height * .5}px`;
       element.hidden = Math.abs(x) > 1 || Math.abs(y) > 1;
+      if (!element.hidden && element.classList.contains('dependency-marker')) dependencies.push(element);
+    }
+    if (this.compact || dependencies.length > 1) {
+      const stage = this.stage.getBoundingClientRect();
+      const visible = this.anchorNodes.map(({ element }) => element).filter(element => !element.hidden);
+      const occupied = visible.filter(element => element.classList.contains('shaft-marker'))
+        .map(element => element.getBoundingClientRect());
+      const tryPlace = (marker, gap) => {
+        const box = marker.getBoundingClientRect();
+        const fits = box.left >= stage.left && box.right <= stage.right && box.top >= stage.top && box.bottom <= stage.bottom;
+        const overlaps = occupied.some(other =>
+          box.left < other.right + gap && box.right > other.left - gap &&
+          box.top < other.bottom + gap && box.bottom > other.top - gap
+        );
+        if (!fits || overlaps) return false;
+        occupied.push(box);
+        return true;
+      };
+      for (const marker of visible.filter(element => element.classList.contains('level-marker'))) {
+        if (this.compact) marker.hidden = !tryPlace(marker, 3);
+        else occupied.push(marker.getBoundingClientRect());
+      }
+      let shown = 0;
+      for (const marker of dependencies) {
+        marker.hidden = shown >= 5 || !tryPlace(marker, 5);
+        if (!marker.hidden) shown++;
+      }
     }
   }
 

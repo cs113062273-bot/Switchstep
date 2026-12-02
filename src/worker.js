@@ -114,19 +114,29 @@ const tasks = {
     seedStation(id);
     return { at: loadedStatus.at, notices: resolveAlertSnapshot(query, id, loadedStatus.notices) };
   },
-  async plan(payload) {
+  async plan(payload, signal) {
     seedStation(payload.id);
     if (payload.rail) await prepareNetwork();
+    signal.throwIfAborted();
     return recoveryAnalysis(query, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
   },
   search: ({ text }) => searchWaypoints(query, text)
 };
 
-self.onmessage = async ({ data: { id, type, payload } }) => {
+const requests = new Map();
+self.onmessage = async ({ data: { id, type, payload, cancel } }) => {
+  if (cancel !== undefined) {
+    requests.get(cancel)?.abort();
+    return;
+  }
+  const request = new AbortController();
+  requests.set(id, request);
   try {
-    const result = await tasks[type](payload);
-    self.postMessage({ id, result });
+    const result = await tasks[type](payload, request.signal);
+    if (!request.signal.aborted) self.postMessage({ id, result });
   } catch (error) {
-    self.postMessage({ id, error: error.message });
+    if (!request.signal.aborted) self.postMessage({ id, error: error.message });
+  } finally {
+    requests.delete(id);
   }
 };

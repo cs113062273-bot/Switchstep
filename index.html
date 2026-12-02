@@ -16,15 +16,23 @@
       <nav class="case-row" id="cases" aria-label="Transfer scenarios"></nav>
       <div class="top-actions">
         <span class="runtime" id="runtime"><i></i> Starting Relate</span>
-        <button class="button" id="station-picker" disabled><span data-icon="search"></span> Find station <span class="shortcut">/</span></button>
+        <button class="button" id="station-picker" aria-haspopup="dialog" aria-keyshortcuts="/" disabled><span data-icon="search"></span> Find station <span class="shortcut" aria-hidden="true">/</span></button>
         <button class="button subtle" id="open-controls" type="button">Configure</button>
       </div>
     </div>
   </header>
 
   <main class="shell">
+    <nav id="analysis-nav" class="analysis-nav" aria-label="Journey workspace">
+      <button type="button" data-tab data-view="compare" aria-current="page">Station</button>
+      <button type="button" data-tab data-view="options">Recovery</button>
+      <button type="button" data-tab data-view="frontier">Risk analysis</button>
+      <button type="button" data-tab data-view="impact">Impact</button>
+      <button type="button" data-tab data-view="evidence">Evidence</button>
+      <button id="case-guide" type="button" hidden></button>
+    </nav>
     <div id="notice" class="notice" role="status" hidden></div>
-    <div class="workspace" aria-busy="true" id="workspace">
+    <div class="workspace" data-view="compare" aria-busy="true" id="workspace">
       <section class="profile" id="scene-workspace" aria-labelledby="station-title">
         <div class="station-heading">
           <div class="station-heading-copy">
@@ -32,10 +40,11 @@
             <p id="journey">Loading South Station pathways</p>
           </div>
           <div class="station-heading-actions">
+            <button id="toggle-preview" type="button" class="scene-action" aria-controls="compare-view" aria-expanded="false" hidden>Show 3D</button>
             <div id="scene-toolbar" class="scene-toolbar">
               <div class="scene-mode" aria-label="Station visualization">
                 <button type="button" data-scene="model" aria-label="3D station" aria-pressed="true">3D</button>
-                <button type="button" data-scene="time" aria-label="Elapsed time" aria-pressed="false">Time</button>
+                <button type="button" data-scene="time" aria-label="Elapsed time" aria-pressed="false">Elapsed time</button>
               </div>
               <div id="floor-tools" class="scene-actions" aria-label="Station floors">
                 <select id="floor-focus" aria-label="Focus a station floor"><option value="">All floors</option></select>
@@ -52,8 +61,19 @@
             </button>
           </div>
         </div>
+        <div id="workspace-loading" class="workspace-loading" role="status">Loading station pathways…</div>
         <div class="scene-body">
+          <section id="analysis-workspace" aria-label="Journey analysis" hidden>
+            <div id="options-view" class="analysis-pane" hidden></div>
+            <div id="frontier-view" class="analysis-pane" hidden></div>
+            <div id="impact-view" class="analysis-pane" hidden></div>
+            <div id="evidence-view" class="analysis-pane" hidden></div>
+          </section>
           <div id="compare-view">
+            <div id="preview-tools" class="preview-tools" hidden>
+              <span>Station preview</span>
+              <button id="focus-selection" data-focus-selection type="button" class="scene-action" disabled>Focus selection</button>
+            </div>
             <div class="station-scene" id="station-scene" aria-label="Three-dimensional station pathway model">
               <div id="scene-stage"></div>
               <div id="scene-pins"></div>
@@ -82,19 +102,15 @@
         </section>
         <div id="replay-dock">
           <section id="replay-board" class="replay-board" aria-label="Outage replay" hidden>
-            <div class="replay-chapter" aria-live="polite">
-              <div><h3 id="replay-title"></h3><p id="replay-caption"></p></div>
-              <span id="replay-fact" class="replay-fact"></span>
-            </div>
             <div id="replay-steps" role="group" aria-label="Replay chapters"></div>
+            <div class="replay-chapter">
+              <div aria-live="polite"><h3 id="replay-title"></h3><p id="replay-caption"></p></div>
+              <div class="replay-chapter-footer">
+                <span id="replay-fact" class="replay-fact"></span>
+                <button id="restart-replay" type="button" class="text-button" data-restart>Restart replay</button>
+              </div>
+            </div>
           </section>
-        </div>
-        <section id="recovery" class="recovery" aria-label="Recover this transfer" hidden></section>
-        <div class="switcher" aria-label="Journey details">
-          <button type="button" id="station-tab" data-view="compare" aria-pressed="true" hidden>Station</button>
-          <button type="button" data-view="steps" aria-pressed="false">Directions</button>
-          <button type="button" id="rail-tab" data-view="rail" aria-pressed="false" hidden>Rail map</button>
-          <button type="button" data-view="evidence" aria-pressed="false">Graph evidence</button>
         </div>
       </aside>
     </div>
@@ -106,66 +122,75 @@
 
 
   <dialog id="scene-dialog" aria-label="Enlarged station view"></dialog>
-  <dialog id="controls-dialog" class="drawer" aria-labelledby="controls-title">
-    <div class="modal-head"><div><h2 id="controls-title">Configure journey</h2><p id="station-count">Loading station map</p></div>
-      <form method="dialog"><button class="icon-button" data-icon="close" aria-label="Close configuration"></button></form></div>
-        <form class="route-form" id="route-form">
-          <label>From <select id="route-from" disabled></select></label>
+  <dialog id="controls-dialog" aria-labelledby="controls-title">
+    <div class="modal-head">
+      <div><h2 id="controls-title">Configure journey</h2><p id="station-count">Loading station map</p></div>
+      <button type="button" id="close-controls" class="icon-button" data-icon="close" aria-label="Close configuration"></button>
+    </div>
+    <form id="route-form">
+      <section class="settings-section">
+        <h3>Journey</h3>
+        <div class="route-form">
+          <label>Origin <select id="route-from" disabled></select></label>
           <button type="button" class="icon-button swap" id="swap" aria-label="Swap origin and destination" disabled data-icon="switch"></button>
-          <label>To <select id="route-to" disabled></select></label>
-          <button class="button accent run" id="run" type="submit" disabled>Plan transfer <span data-icon="arrow"></span></button>
-        </form>
-        <section class="conditions">
-          <div class="panel-head side-head"><div><h2>Elevator scenarios</h2><p>Set closures known before the transfer.</p></div><span class="side-icon" data-icon="lift"></span></div>
-          <div class="equipment-meta" id="equipment-meta"><span>Mapped elevators</span><button type="button" class="text-button" id="reset" disabled>Reset closures</button></div>
-          <div class="archive-control" id="archive-control" hidden>
-            <label for="archive-alert">Apply a recorded MBTA notice</label>
-            <select id="archive-alert"><option value="">Choose an archived notice</option></select>
-            <p id="archive-status" role="status" hidden></p>
-          </div>
-          <div id="status-control" class="snapshot-control" hidden>
-            <button type="button" id="import-status" class="text-button">Import MBTA alert JSON</button>
-            <a id="download-status" target="_blank" rel="noopener">Get JSON</a>
-            <input id="status-file" type="file" accept=".json,application/json" hidden>
-            <p id="status-readout" aria-live="polite" hidden></p>
-          </div>
-          <div id="lifts" class="lifts"></div>
-          <div class="test">
-            <label for="failure">Test a surprise outage</label>
-            <p>Start on the fastest route. Find out at the landing.</p>
-            <select id="failure" disabled><option value="">Choose a lift on the route</option></select>
-            <div id="failure-readout" aria-live="polite"></div>
-          </div>
-          <div class="budget">
-            <label for="budget">Extra time for a backup plan</label>
-            <select id="budget"><option value="0">None</option><option value="30">Up to 30 s</option><option selected value="60">Up to 1 min</option><option value="120">Up to 2 min</option><option value="300">Up to 5 min</option></select>
-          </div>
-          <div class="budget">
-            <label for="pace">Pace on distance-only pathways</label>
-            <select id="pace"><option value="0.6">0.6 m/s</option><option selected value="0.9">0.9 m/s</option><option value="1.2">1.2 m/s</option></select>
-          </div>
-        </section>
-        <div class="exports">
-          <button class="button" id="share" disabled><span data-icon="link"></span> Copy scenario</button>
-          <button class="button" id="report" disabled><span data-icon="download"></span> Export brief</button>
+          <label>Destination <select id="route-to" disabled></select></label>
         </div>
-
-    <button class="button subtle" id="import-button" type="button"><span data-icon="upload"></span> Import GTFS</button>
-    <input id="import-file" type="file" accept=".zip,application/zip" hidden>
-  </dialog>
-  <dialog id="inspector" class="drawer" aria-labelledby="inspector-title">
-    <div class="modal-head"><h2 id="inspector-title">Journey details</h2><form method="dialog"><button class="icon-button" data-icon="close" aria-label="Close details"></button></form></div>
-    <div class="detail-view" id="steps-view" hidden></div>
-    <div class="detail-view" id="impact-view" hidden></div>
-    <div class="detail-view" id="evidence-view" hidden></div>
-    <div class="detail-view" id="lift-view" hidden></div>
-    <div class="detail-view" id="options-view" hidden></div>
-    <div class="detail-view" id="frontier-view" hidden></div>
+      </section>
+      <section class="settings-section">
+        <h3>Outage scenario</h3>
+        <label for="outage-mode">Source</label>
+        <select id="outage-mode"><option value="simulated">Simulated</option><option value="archived">Archived MBTA notice</option><option value="snapshot" hidden>Imported MBTA alerts</option></select>
+        <div class="archive-control" id="archive-control" hidden>
+          <label for="archive-alert">Recorded notice</label>
+          <select id="archive-alert"><option value="">Choose an archived notice</option></select>
+          <p id="archive-status" hidden></p>
+        </div>
+        <div id="simulated-controls">
+          <div class="equipment-meta" id="equipment-meta"><span>Mapped elevators</span><button type="button" class="text-button" id="reset" disabled>Reset closures</button></div>
+          <div id="lifts" class="lifts"></div>
+          <label for="failure">Surprise outage on the planned route</label>
+          <select id="failure" disabled><option value="">Choose a lift on the route</option></select>
+        </div>
+      </section>
+      <section class="settings-section">
+        <h3>Preferences</h3>
+        <div class="settings-preferences">
+          <label for="budget">Backup time budget
+            <select id="budget"><option value="0">None</option><option value="30">Up to 30 s</option><option selected value="60">Up to 1 min</option><option value="120">Up to 2 min</option><option value="300">Up to 5 min</option></select>
+          </label>
+          <label for="pace">Pace on distance-only pathways
+            <select id="pace"><option value="0.6">0.6 m/s</option><option selected value="0.9">0.9 m/s</option><option value="1.2">1.2 m/s</option></select>
+          </label>
+        </div>
+      </section>
+      <p id="settings-error" role="alert" hidden></p>
+      <div class="settings-actions">
+        <button type="button" class="button subtle" id="cancel-controls">Cancel</button>
+        <button class="button accent" id="run" type="submit" disabled>Apply changes</button>
+      </div>
+    </form>
+    <details id="advanced-settings">
+      <summary>Advanced data settings</summary>
+      <p id="data-error" role="alert" hidden></p>
+      <div class="exports">
+        <button class="button" id="share" disabled><span data-icon="link"></span> Copy scenario</button>
+        <button class="button" id="report" disabled><span data-icon="download"></span> Export brief</button>
+        <button class="button subtle" id="import-button" type="button"><span data-icon="upload"></span> Import GTFS</button>
+        <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+      </div>
+      <div id="status-control" class="snapshot-control" hidden>
+        <button type="button" id="import-status" class="text-button">Import MBTA alert JSON</button>
+        <a id="download-status" target="_blank" rel="noopener">Get JSON</a>
+        <input id="status-file" type="file" accept=".json,application/json" hidden>
+        <p id="status-readout" aria-live="polite" hidden></p>
+      </div>
+    </details>
   </dialog>
   <dialog id="find-dialog" aria-labelledby="find-heading">
-    <div class="modal-head"><div><h2 id="find-heading">Find a station or entrance</h2><p>Search station names, street entrances and platforms.</p></div><button id="close-find" class="icon-button" data-icon="close" aria-label="Close station search"></button></div>
-    <label class="search-input"><span data-icon="search"></span><input id="find-input" type="search" placeholder="e.g. Downtown Crossing, Franklin St" autocomplete="off"></label>
-    <div id="find-results" class="find-results" aria-live="polite"></div>
+    <div class="modal-head"><h2 id="find-heading">Find station</h2><button id="close-find" class="icon-button" data-icon="close" aria-label="Close station search"></button></div>
+    <label class="search-input"><span data-icon="search"></span><input id="find-input" type="search" placeholder="Search stations, entrances or platforms" autocomplete="off" aria-label="Search stations and access points" role="combobox" aria-autocomplete="list" aria-controls="find-results" aria-expanded="false"></label>
+    <div id="find-results" class="find-results" role="listbox" aria-label="Mapped locations"></div>
+    <p class="find-footer"><span id="find-status" role="status"></span><span><kbd>↑</kbd> <kbd>↓</kbd> Select <kbd>Enter</kbd> Open</span></p>
   </dialog>
 </body>
 </html>
