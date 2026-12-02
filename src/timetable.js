@@ -67,10 +67,12 @@ export function buildNetwork(graph) {
 
 // A boarding relaxes every downstream stop served by its trip, so staying on
 // a train through several stops consumes one ride and never invents a transfer.
-export function planTimetable(network, from, target, departure, { maxRides = 2, horizon = 5400, turnAt = null, exitLift = null } = {}) {
+export function planTimetable(network, from, target, departure, {
+  maxRides = 2, horizon = 5400, turnAt = null, exitLift = null, ridesTaken = 0, walkStart
+} = {}) {
   const until = departure + horizon;
   const key = (point, rides, usedLift) => `${rides}:${usedLift ? 1 : 0}:${point}`;
-  const first = { point: from, rides: 0, at: departure, usedLift: false, key: key(from, 0, false) };
+  const first = { point: from, rides: ridesTaken, at: departure, usedLift: false, key: key(from, ridesTaken, false) };
   const open = new Map([[first.key, first]]);
   const best = new Map(open);
   const settled = new Set();
@@ -95,7 +97,10 @@ export function planTimetable(network, from, target, departure, { maxRides = 2, 
     }
     for (const walk of network.walks.get(here.point) || []) {
       const usedLift = here.usedLift || (exitLift && walk.facility === exitLift && here.rides === 2);
-      offer(walk.to, here.rides, here.at + walk.seconds, here, { ...walk, type: 'walk', start: here.at, end: here.at + walk.seconds }, !!usedLift);
+      const start = walkStart ? walkStart(walk, here.at) : here.at;
+      if (start == null) continue;
+      const end = start + walk.seconds;
+      offer(walk.to, here.rides, end, here, { ...walk, type: 'walk', start, end }, !!usedLift);
     }
     if (here.rides >= maxRides) continue;
     for (const option of network.departures.get(here.point) || []) {
@@ -128,7 +133,7 @@ export function archiveDetour(query, station, from, to, at, closed, pace = 0.9, 
   const goals = new Set(to === ANY_EXIT
     ? choices.filter(point => point.kind === 'Entrance' && point.id !== from).map(point => point.id)
     : choices.filter(point => point.id === to && point.id !== from).map(point => point.id));
-  if (!choices.some(point => point.id === from) || !goals.size) throw new Error('Choose mapped endpoints for the rail detour.');
+  if (!station.points.some(point => point.id === from) || !goals.size) throw new Error('Choose mapped points for the rail detour.');
   const { date, previous, seconds } = bostonTime(at);
   const network = buildNetwork(networkData(query, date, previous, at, station.id, closed, pace));
   const plan = explainTimetable(planTimetable(network, from, goals, seconds), network.points);

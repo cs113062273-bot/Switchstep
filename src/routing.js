@@ -19,7 +19,7 @@ export function alternateEntrances(station, from, to) {
   })).sort((a, b) => a.route.seconds - b.route.seconds || a.point.localeCompare(b.point));
 }
 
-export function stationImpact(station) {
+export function stationImpact(station, { includeConnectivity = false } = {}) {
   const choices = endpoints(station);
   function reachable(edges) {
     const forward = adjacency(edges, 'from');
@@ -36,24 +36,39 @@ export function stationImpact(station) {
     return pairs;
   }
   function difference(before, after) {
-    const profile = { count: 0, examples: [] };
+    const profile = { count: 0, examples: [], endpoints: [] };
+    const endpoints = new Set();
     for (const [key, pair] of before) {
       if (after.has(key)) continue;
       profile.count++;
+      endpoints.add(pair.from);
+      endpoints.add(pair.to);
       if (profile.examples.length < 3) profile.examples.push(pair);
     }
+    profile.endpoints = [...endpoints];
     return profile;
   }
   const all = reachable(station.edges);
   const active = station.edges.filter(edge => !edge.closed);
   const now = reachable(active);
+  const entrances = choices.filter(point => point.kind === 'Entrance').map(point => point.id);
+  const platforms = choices.filter(point => point.kind === 'Platform').map(point => point.id);
+  const matrix = (pairs, from, to) => from.map(origin =>
+    to.map(destination => Number(pairs.has(JSON.stringify([origin, destination])))).join(''));
+  const matrices = pairs => ({
+    toPlatform: matrix(pairs, entrances, platforms),
+    toExit: matrix(pairs, platforms, entrances)
+  });
+  const connectivity = includeConnectivity && entrances.length && platforms.length
+    ? { entrances, platforms, current: matrices(now) } : null;
   return {
-    baseline: all.size, available: now.size, loss: difference(all, now),
+    baseline: all.size, available: now.size, loss: difference(all, now), ...(connectivity ? { connectivity } : {}),
     lifts: station.lifts.map(lift => {
       const closed = station.edges.some(edge => edge.closed && edge.facility === lift.id);
       const changed = closed ? reachable(station.edges.filter(edge => !edge.closed || edge.facility === lift.id))
         : reachable(active.filter(edge => edge.facility !== lift.id));
-      return { id: lift.id, closed, impact: closed ? difference(changed, now) : difference(now, changed) };
+      return { id: lift.id, closed, impact: closed ? difference(changed, now) : difference(now, changed),
+        ...(connectivity ? { connectivity: matrices(changed) } : {}) };
     })
   };
 }
@@ -231,4 +246,44 @@ export function analyze(station, from, to, maxExtra = 60) {
   }
   const recommended = contingencies(feasible(lower), backups);
   return { fastest, recommended, minimumRobust: recommended.worst, baseline: null, impacts };
+}
+
+export function routeFrontier(station, from, to, result) {
+  if (!result.fastest) return [];
+  const rows = [result.fastest];
+  let current = result.recommended;
+  // The earliest route at the optimal risk dominates every route at longer budgets.
+  while (current && (rows[0].worst === null || current.worst < rows[0].worst)) {
+    if (rows[0].seconds === current.seconds) rows.shift();
+    rows.unshift(current);
+    const end = current.seconds - result.fastest.seconds - 1;
+    if (end < 0) break;
+    current = analyze(station, from, to, end).recommended;
+  }
+  return rows.reverse().map(route => ({ ...route, extra: route.seconds - result.fastest.seconds }));
+}
+
+export function recoveryWalks(station, from, to) {
+  const places = endpoints(station);
+  const forward = adjacency(station.edges.filter(edge => !edge.closed), 'from');
+  const tree = shortest(forward, [from]);
+  const exitIds = places.filter(point => point.kind === 'Entrance' && point.id !== from).map(point => point.id);
+  const targets = to === ANY_EXIT ? exitIds : [to];
+  const path = id => tree.distance.has(id) ? pathOf({ ...tree, current: id }) : null;
+  const exact = targets.map(path).filter(Boolean).sort((a, b) => a.seconds - b.seconds)[0];
+  const options = exact ? [{ kind: 'station', route: exact, from, to: exact.end }] : [];
+  const wantsExit = to === ANY_EXIT || places.some(point => point.id === to && point.kind === 'Entrance');
+  if (wantsExit) {
+    for (const id of exitIds) {
+      if (id === exact?.end) continue;
+      const route = path(id);
+      if (route) options.push({ kind: 'exit', route, from, to: id, conditional: to !== ANY_EXIT });
+    }
+  }
+  if (places.some(point => point.id === from && point.kind === 'Entrance')) {
+    for (const option of alternateEntrances(station, from, to).filter(option => option.side === 'origin')) {
+      options.push({ kind: 'entrance', ...option, from: option.point, to, conditional: true });
+    }
+  }
+  return options;
 }

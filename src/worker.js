@@ -1,9 +1,10 @@
 import init, { RelateDb } from '@relate/relate-wasm';
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { parseFeed } from './feed.js';
-import { HYBRID, archivedScenario, dependenceCypher, getStation, ingestAlerts, ingestCatalog, ingestStation, ingestTimetable, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
-import { analyze, endpoints, stationImpact } from './routing.js';
-import { archiveDetour, bostonTime } from './timetable.js';
+import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, timetableBatches, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
+import { endpoints } from './routing.js';
+import { recoveryAnalysis } from './recovery.js';
+import { bostonTime } from './timetable.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
 const ready = init({ module_or_path: wasmUrl });
@@ -67,8 +68,21 @@ async function prepareNetwork() {
       const data = await response.json();
       if (owner !== db) throw new Error('The loaded station feed changed.');
       const ids = new Set(data.patterns.flatMap(pattern => pattern.calls.map(call => call.station)));
-      for (const id of ids) seedStation(id);
-      ingestTimetable(query, data);
+      // Station operations can run between complete graph writes. Timetable
+      // queries still await the shared network promise.
+      const yieldNetwork = async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (owner !== db) throw new Error('The loaded station feed changed.');
+      };
+      for (const id of ids) {
+        if (seeded.has(id)) continue;
+        seedStation(id);
+        await yieldNetwork();
+      }
+      for (const [statement, params] of timetableBatches(data)) {
+        query(statement, params);
+        await yieldNetwork();
+      }
     })().catch(error => {
       if (owner === db) networkReady = null;
       throw error;
@@ -113,29 +127,29 @@ const tasks = {
     seedStation(id);
     return { at: loadedStatus.at, notices: resolveAlertSnapshot(query, id, loadedStatus.notices) };
   },
-  async rail({ id, from, to, entry, closed, pace }) {
-    await prepareNetwork();
-    const station = stationData(id, closed, pace);
-    const replay = archivedScenario(query, id, entry);
-    return archiveDetour(query, station, from, to, replay.selected.start, closed, pace, replay.selected);
-  },
-  plan({ id, from, to, closed, budget, pace }) {
-    const station = stationData(id, closed, pace);
-    return {
-      ...analyze(station, from, to, budget),
-      dependencies: query(dependenceCypher, { station: id }),
-      stationImpact: stationImpact(station),
-      activeEdges: station.edges.length - station.edges.filter(edge => edge.closed).length
-    };
+  async plan(payload, signal) {
+    seedStation(payload.id);
+    if (payload.rail) await prepareNetwork();
+    signal.throwIfAborted();
+    return recoveryAnalysis(query, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
   },
   search: ({ text }) => searchWaypoints(query, text)
 };
 
-self.onmessage = async ({ data: { id, type, payload } }) => {
+const requests = new Map();
+self.onmessage = async ({ data: { id, type, payload, cancel } }) => {
+  if (cancel !== undefined) {
+    requests.get(cancel)?.abort();
+    return;
+  }
+  const request = new AbortController();
+  requests.set(id, request);
   try {
-    const result = await tasks[type](payload);
-    self.postMessage({ id, result });
+    const result = await tasks[type](payload, request.signal);
+    if (!request.signal.aborted) self.postMessage({ id, result });
   } catch (error) {
-    self.postMessage({ id, error: error.message });
+    if (!request.signal.aborted) self.postMessage({ id, error: error.message });
+  } finally {
+    requests.delete(id);
   }
 };

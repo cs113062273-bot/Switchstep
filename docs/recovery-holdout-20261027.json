@@ -10,6 +10,11 @@
     "excludedPathways": 1249,
     "ambiguousElevatorLegs": 2
   },
+  "alertSource": {
+    "name": "MassDOT / MBTA LAMP GTFS Realtime archive",
+    "url": "https://performancedata.mbta.com/lamp/tableau/alerts/LAMP_RT_ALERTS.parquet",
+    "capturedThrough": "2026-11-02T00:33:28+00:00"
+  },
   "totals": {
     "windows": 35,
     "disconnectedDoorPlatformPairs": 359,
@@ -18,11 +23,29 @@
     "restoredByRail": 10,
     "windowsWithRail": 6
   },
+  "baseline": {
+    "initiallyConnectedDoorPlatformPairs": 2920,
+    "retainedWithoutSubstitution": 2561,
+    "retainedWithSubstitution": 2768,
+    "initiallyReachablePlatformExits": 305,
+    "retainedWithoutRail": 280,
+    "retainedWithRail": 290
+  },
+  "concurrent": {
+    "windowsWithMultipleStationLifts": 3,
+    "windowsWithMultipleNetworkLifts": 35,
+    "strandedOriginCasesWithOtherStationClosures": 25,
+    "routesLostVsLocalClosuresOnly": 0,
+    "timeIncreasesVsLocalClosuresOnly": 0
+  },
   "agencyChecks": [],
   "recorded": [
     {
       "id": "1041641",
       "station": "Downtown Crossing",
+      "closedAtOrigin": [
+        "870"
+      ],
       "cases": [
         {
           "origin": "70077",
@@ -39,6 +62,9 @@
     {
       "id": "1041661",
       "station": "Kenmore",
+      "closedAtOrigin": [
+        "972"
+      ],
       "cases": [
         {
           "origin": "70150",
@@ -65,6 +91,9 @@
     {
       "id": "1041679",
       "station": "Back Bay",
+      "closedAtOrigin": [
+        "856"
+      ],
       "cases": [
         {
           "origin": "WML-0012-05",
@@ -87,6 +116,9 @@
     {
       "id": "1041644",
       "station": "Kenmore",
+      "closedAtOrigin": [
+        "972"
+      ],
       "cases": [
         {
           "origin": "70150",
@@ -109,6 +141,9 @@
     {
       "id": "1039191",
       "station": "Science Park/West End",
+      "closedAtOrigin": [
+        "981"
+      ],
       "cases": [
         {
           "origin": "70207",
@@ -123,6 +158,9 @@
     {
       "id": "1041765",
       "station": "Central",
+      "closedAtOrigin": [
+        "860"
+      ],
       "cases": [
         {
           "origin": "70070",
@@ -139,6 +177,10 @@
     {
       "id": "1041965",
       "station": "South Station",
+      "closedAtOrigin": [
+        "901",
+        "918"
+      ],
       "cases": [
         {
           "origin": "84611",
@@ -185,6 +227,9 @@
     {
       "id": "1041764",
       "station": "Kenmore",
+      "closedAtOrigin": [
+        "972"
+      ],
       "cases": [
         {
           "origin": "70150",
@@ -211,6 +256,9 @@
     {
       "id": "1041996",
       "station": "JFK/UMass",
+      "closedAtOrigin": [
+        "830"
+      ],
       "cases": [
         {
           "origin": "70096",
@@ -237,6 +285,9 @@
     {
       "id": "1036639",
       "station": "Revere Beach",
+      "closedAtOrigin": [
+        "885"
+      ],
       "cases": [
         {
           "origin": "70058",
@@ -251,6 +302,9 @@
     {
       "id": "1042426",
       "station": "JFK/UMass",
+      "closedAtOrigin": [
+        "830"
+      ],
       "cases": [
         {
           "origin": "70096",
@@ -277,6 +331,9 @@
     {
       "id": "1042569",
       "station": "Quincy Center",
+      "closedAtOrigin": [
+        "810"
+      ],
       "cases": [
         {
           "origin": "70102",
@@ -299,6 +356,9 @@
     {
       "id": "1042626",
       "station": "Tufts Medical Center",
+      "closedAtOrigin": [
+        "857"
+      ],
       "cases": [
         {
           "origin": "70016",

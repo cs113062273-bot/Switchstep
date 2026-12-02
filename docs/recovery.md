@@ -43,6 +43,16 @@ The additional windows end before the bundled November 20 snapshot starts. Each 
 
 These results support date and feed-version stability within MBTA. Counts use a directed doorway/platform pair or a platform/notice-window case. They do not aggregate individual riders.
 
+The same runs also compare each policy against the entire set of routes reachable before each outage. Each fraction uses the same denominator before and after enabling a recovery action.
+
+| Feed | Fixed doorway | Allow other mapped doorways | Station exits only | Allow scheduled rail |
+|---|---:|---:|---:|---:|
+| Oct 27 | 2,561 / 2,920 | 2,768 / 2,920 | 280 / 305 | 290 / 305 |
+| Nov 6 | 1,376 / 1,628 | 1,518 / 1,628 | 183 / 209 | 189 / 209 |
+| Nov 20 | 1,544 / 1,804 | 1,708 / 1,804 | 240 / 270 | 251 / 270 |
+
+The archive contains 106 notice starts with multiple concurrent mapped closures across the network, including four notice starts with multiple lifts at the origin station. For the 73 stranded platform cases with a concurrent closure elsewhere, an independent schedule scan compares the fully closed network with a counterfactual that applies only the origin station closures. The additional closures did not change the earliest modeled outcome in these cases. The counts and the origin closure IDs are in the linked reports.
+
 Download the desired ZIP from the [MBTA archive index](https://cdn.mbta.com/archive/archived_feeds.txt) and the [LAMP alert Parquet file](https://performancedata.mbta.com/lamp/tableau/alerts/LAMP_RT_ALERTS.parquet), then run the same pipeline in a separate directory. The alert extraction uses Python with Polars and IANA timezone data.
 
 ```sh

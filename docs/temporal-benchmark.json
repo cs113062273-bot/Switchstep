@@ -1,0 +1,780 @@
+{
+  "source": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
+  "noticeWindows": 53,
+  "casesEvaluated": 30,
+  "horizonSeconds": 5400,
+  "pollSeconds": 60,
+  "maxRides": 2,
+  "staticPlans": 11,
+  "freeze": {
+    "arrived": 11,
+    "medianSeconds": 1143
+  },
+  "recheck": {
+    "arrived": 17,
+    "medianSeconds": 1644
+  },
+  "stationOnly": {
+    "arrived": 8,
+    "medianSeconds": 4320
+  },
+  "oracle": {
+    "arrived": 17,
+    "medianSeconds": 1644
+  },
+  "recheckOnlyArrivals": 6,
+  "newArrivalsAlsoReachableWithStationOnly": 6,
+  "recheckFasterForSharedArrivals": 0,
+  "cases": [
+    {
+      "entry": "1046557-817-1795150800-1795161961",
+      "station": "Davis",
+      "origin": "70064",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1046557-817-1795150800-1795161961",
+      "station": "Davis",
+      "origin": "70063",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1046911-933-1795348141-1795352222",
+      "station": "Community College",
+      "origin": "70028",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 4320,
+        "rides": 0,
+        "plans": 4,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 4320,
+        "rides": 0,
+        "plans": 4,
+        "discoveries": 0
+      },
+      "oracle": 4206
+    },
+    {
+      "entry": "1046911-933-1795348141-1795352222",
+      "station": "Community College",
+      "origin": "70029",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 4320,
+        "rides": 0,
+        "plans": 4,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 4320,
+        "rides": 0,
+        "plans": 4,
+        "discoveries": 0
+      },
+      "oracle": 4206
+    },
+    {
+      "entry": "1046940-964-1795372622-1795378501",
+      "station": "Arlington",
+      "origin": "70157",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1046940-964-1795372622-1795378501",
+      "station": "Arlington",
+      "origin": "70156",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1046943-917-1795373522-1795381381",
+      "station": "Prudential",
+      "origin": "70239",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1046943-917-1795373522-1795381381",
+      "station": "Prudential",
+      "origin": "70240",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047014-876-1795430701-1795441622",
+      "station": "Chinatown",
+      "origin": "70019",
+      "frozenPlan": 1158,
+      "freeze": {
+        "seconds": 1158,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1158,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": 1158
+    },
+    {
+      "entry": "1047075-867-1795444853-1795447802",
+      "station": "Broadway",
+      "origin": "70082",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 3201,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 3201,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 3071
+    },
+    {
+      "entry": "1047075-867-1795444853-1795447802",
+      "station": "Broadway",
+      "origin": "70081",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 3201,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 3201,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 3071
+    },
+    {
+      "entry": "1047077-885-1795446181-1795455241",
+      "station": "Revere Beach",
+      "origin": "70058",
+      "frozenPlan": 801,
+      "freeze": {
+        "seconds": 801,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 801,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": 801
+    },
+    {
+      "entry": "1047201-867-1795477982-1795484642",
+      "station": "Broadway",
+      "origin": "70082",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047201-867-1795477982-1795484642",
+      "station": "Broadway",
+      "origin": "70081",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047212-861-1795481642-1795487341",
+      "station": "Central",
+      "origin": "70069",
+      "frozenPlan": 1051,
+      "freeze": {
+        "seconds": 1051,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1051,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 1051
+    },
+    {
+      "entry": "1047232-876-1795516681-1795532701",
+      "station": "Chinatown",
+      "origin": "70019",
+      "frozenPlan": 1038,
+      "freeze": {
+        "seconds": 1038,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1038,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": 1038
+    },
+    {
+      "entry": "1047385-980-1795557301-1795562342",
+      "station": "Science Park/West End",
+      "origin": "70208",
+      "frozenPlan": 1029,
+      "freeze": {
+        "seconds": 1029,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1029,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 5173,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 1029
+    },
+    {
+      "entry": "1047428-921-1795564321-1795572061",
+      "station": "Prudential",
+      "origin": "70240",
+      "frozenPlan": 1769,
+      "freeze": {
+        "seconds": 1769,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1769,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": 1769
+    },
+    {
+      "entry": "1047411-876-1795561021-1795607343",
+      "station": "Chinatown",
+      "origin": "70019",
+      "frozenPlan": 1218,
+      "freeze": {
+        "seconds": 1218,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1218,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 1218
+    },
+    {
+      "entry": "1047674-853-1795687961-1795693021",
+      "station": "Back Bay",
+      "origin": "70014",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 5293,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 5293,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 5240
+    },
+    {
+      "entry": "1047674-853-1795687961-1795693021",
+      "station": "Back Bay",
+      "origin": "70015",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 5293,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 5293,
+        "rides": 0,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 5240
+    },
+    {
+      "entry": "1047673-853-1795687681-1795693081",
+      "station": "Back Bay",
+      "origin": "70014",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047673-853-1795687681-1795693081",
+      "station": "Back Bay",
+      "origin": "70015",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047709-858-1795722181-1795725901",
+      "station": "Tufts Medical Center",
+      "origin": "70017",
+      "frozenPlan": 1644,
+      "freeze": {
+        "seconds": 1644,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1644,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": 3942,
+        "rides": 0,
+        "plans": 4,
+        "discoveries": 0
+      },
+      "oracle": 1644
+    },
+    {
+      "entry": "1047812-885-1795795321-1795802102",
+      "station": "Revere Beach",
+      "origin": "70058",
+      "frozenPlan": 1041,
+      "freeze": {
+        "seconds": 1041,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1041,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": 1041
+    },
+    {
+      "entry": "1047677-936-1795691941-1795804324",
+      "station": "World Trade Center",
+      "origin": "74613",
+      "frozenPlan": 2063,
+      "freeze": {
+        "seconds": 2063,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 2063,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 3,
+        "discoveries": 0
+      },
+      "oracle": 2063
+    },
+    {
+      "entry": "1048055-886-1795989361-1795998061",
+      "station": "Beachmont",
+      "origin": "70055",
+      "frozenPlan": 1143,
+      "freeze": {
+        "seconds": 1143,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": 1143,
+        "rides": 2,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": 1143
+    },
+    {
+      "entry": "1048092-867-1796031421-1796038262",
+      "station": "Broadway",
+      "origin": "70082",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1048092-867-1796031421-1796038262",
+      "station": "Broadway",
+      "origin": "70081",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 2,
+        "discoveries": 0
+      },
+      "oracle": null
+    },
+    {
+      "entry": "1047601-977-1795637101-1796124785",
+      "station": "Copley",
+      "origin": "70155",
+      "frozenPlan": null,
+      "freeze": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "recheck": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "stationOnly": {
+        "seconds": null,
+        "rides": null,
+        "plans": 1,
+        "discoveries": 0
+      },
+      "oracle": null
+    }
+  ]
+}

@@ -1,12 +1,12 @@
 # Switchstep
 
-**Step-free station transfers with a backup from the place an elevator fails.**
+**Recover a step-free journey when an elevator fails.**
 
-A rider can compare the fastest transfer with a route that limits the worst modeled detour under one surprise lift closure. A transit support operator can apply a recorded notice, identify affected entrances and platforms, and see which lift to restore first.
+A rider can replay an elevator failure from the point of discovery and compare station reroutes, alternate entrances and exits, and scheduled train turnbacks. An operator can apply recorded notices, see which directed pathways depend on each lift, and inspect which entrances and platforms lose connectivity.
 
 ## Try it
 
-Install Node.js 22 or later, then run from this directory.
+Open the [working demo](https://cs113062273-bot.github.io/Switchstep/). For a local copy, install Node.js 22 or later and run from this directory.
 
 ```sh
 npm ci
@@ -15,16 +15,22 @@ npm run dev
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The browser loads the supplied station data and runs Relate inside a Web Worker. The local web server serves files. No database server, account, model download, API key or GPU is needed.
 
-1. **South Station.** Choose **Replay #754 outage** to trace the detour in the interactive 3D station model. If you find the outage at the landing, the fastest route plus backtracking takes **16m 44s** from the original entrance. The alternative avoids #754 and takes **7m 06s**, **19 seconds** more than the fastest route with everything open. Open **Elapsed time** to compare timing, **Directions** to inspect the backtrack and **Evidence** to check the pathway IDs.
-2. **Nov 28 MBTA notice.** Apply the archived notice for elevator #926. **Station impact** identifies 60 directed connections lost under the archived conditions. Choose an alternative entrance to preserve the destination platform. **Evidence** gives the original MBTA directions and the notice window.
-3. **Government Center.** With two plaza lifts closed, the selected entrance-to-platform transfer is disconnected. Opening either identified lift restores it. **Reset closures** puts both lifts back into the routing graph.
-4. Press **/** and search for `Downtwn Crosing` or `Franklin St`. **Import GTFS** accepts a local ZIP with `stops.txt` and `pathways.txt`. A compatible feed can supply `levels.txt`, `facilities.txt` and `feed_info.txt` for extra detail. The import stays in the browser tab.
-5. **Revere Beach rail detour.** The archived #885 outage removes every mapped exit from the Wonderland-bound platform. The scheduled detour changes direction at Wonderland, returns to Revere Beach on the opposite platform, and reaches the street via #884 in **13m 21s**. Trace the rides on the line diagram and compare against the original MBTA directions in **Evidence**.
-6. **Copley data conflict.** Compare the archived notice recommending elevator #976 with the GTFS records that mark the connected Boylston Street entrance inaccessible. Switchstep displays the excluded directed rows and keeps them outside routing.
+Open **Examples** to load a prepared journey from **Simulated disruptions** or **Recorded MBTA incidents**. Loading an example keeps your current view. **Resume** restores the saved workspace. **Reset example** reloads the preset journey, outage, routing preferences and presentation. Move between **Station**, **Recovery**, **Risk analysis**, **Impact**, and **Evidence** in the navigation.
 
-**Import MBTA alert JSON** applies a downloaded [MBTA Enhanced GTFS-Realtime snapshot](https://cdn.mbta.com/realtime/Alerts_enhanced.json) to the matching station layout. Each active notice is matched by facility ID in Relate. The evidence view shows the feed timestamp and the matched notices. The file stays in the browser.
+| Scenario | What to try |
+|---|---|
+| **Surprise elevator failure** · South Station | In **Station**, select **Replay elevator failure** to discover the simulated #754 outage at the landing. The detour takes **16m 44s** from departure, including **4m 49s elapsed** and **11m 55s remaining**. In **Risk analysis**, select a point to preview the route, then select **Use this route** to apply its backup time budget. The backup takes **7m 06s**, 19 seconds more than the normal fastest route. |
+| **Station reroute** · Downtown Crossing | Open **Recovery** and compare the mapped options with #999 closed. Select a direction step and use **Show 3D** and **Focus selection** to inspect the selected pathway. |
+| **Multiple elevator closures** · Government Center | Open **Impact** to see which connections remain after the two plaza lifts close. Select a lift and switch between **Entrance → Platform** and **Platform → Exit**. The totals labeled **All directed endpoint pairs** include more types of connections. To reopen the modeled lifts, open **Outage scenario**, select **Reset closures**, then **Apply outage**. |
+| **Historical elevator outage** · South Station, Nov 28 | **Impact** shows 60 directed connections lost under the archived #926 conditions. **Recovery** shows alternate entrances that preserve the destination platform. Their times cover the mapped portion. The street connection requires separate time. |
+| **Rail turnback recovery** · Revere Beach | Select the case, then open **Recovery**. The scheduled turnback changes direction at Wonderland, returns to Revere Beach, and reaches the street via #884 in **13m 21s**. Use **Trace journey** to follow those stages. |
+| **Conflicting accessibility records** · Copley | Open **Evidence** to compare the notice citing #976 with the GTFS accessibility record for the Boylston Street entrance. The graph shows why the two directed pathways are excluded. |
 
-**Copy scenario** preserves sample endpoints, closures, pace, timing budget and replay selection in the URL. **Export brief** downloads a Markdown report with timings, transfer legs and the archive record when relevant.
+**Station** offers **3D** and **Elapsed time**. When the route cannot be drawn in 3D, **Route diagram** opens in place with mapped stops, elevators, travel times and outage replay chapters. In 3D, use the floor selector or **Exploded / Stacked** to inspect levels, **Pan** to move the view, **Fit** to restore the framing, and **Enlarge view** for more space. Select an elevator marker to inspect it, then choose **Focus lift** if you want to center it.
+
+Select the current station on the journey bar, or press **/** to open **Find station**. Try `Aquarium` or `Franklin St`. Click **Open station** to change stations or **Start here** to set the origin. You can also use the arrow keys and **Enter**.
+
+Select **From**, **To**, or **Edit journey** to change endpoints. Use **Outage scenario** to apply a simulation, archived notice, or imported equipment status. **Risk analysis** offers a **Backup time budget** control. **Tools** groups routing preferences, **Copy scenario** and **Export brief**, and data imports (**Import GTFS** and **Import MBTA alert JSON** for MBTA layouts). A GTFS ZIP needs `stops.txt` and `pathways.txt`. `levels.txt`, `facilities.txt` and `feed_info.txt` add detail. The [MBTA Enhanced GTFS-Realtime snapshot](https://cdn.mbta.com/realtime/Alerts_enhanced.json) must match the loaded layout. Both imports stay in the browser. **Evidence** shows the selected Recovery route or Risk preview alongside its graph dependencies and source records.
 
 ## How it uses Relate
 
@@ -33,8 +39,8 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The browser loads the suppl
 | **Embedded mode** | The desktop app uses Relate 1.5.0 WASM in a worker. The native CLI scripts and MCP tools use the Relate Node binding in-process. |
 | **Single file** | [`store/mbta.rl`](store/mbta.rl) is the inspectable persistent store. The browser uses in-memory mode and lazily loads each selected station. Both surfaces use the same Cypher schema and projection. |
 | **Cypher** | `Station → Point → Leg → Point` gives the directed station graph. `Leg → Lift` binds related directions to physical assets. `LiftNotice → Lift` resolves archived closures. `ServicePattern → Point` and `ServicePattern → DepartureTable → ServiceCalendar` combine station access with dated departures. `Station → PathwayFinding` preserves excluded source rows for advisory comparisons. |
-| **Hybrid retrieval** | Relate combines its full-text index with a 128-dimensional character n-gram index using weighted reciprocal rank fusion. This resolves typed stop names, directions and signs, including spelling errors. Routing starts from selected waypoint IDs. |
-| **MCP** | A read-only stdio server exposes waypoint search, equipment evidence, archived notice replay, transfer certificates and scheduled rail detours. |
+| **Hybrid retrieval** | Relate combines its full-text index with a 128-dimensional character n-gram index using weighted reciprocal rank fusion. The CLI benchmark measures exact and misspelled station and doorway queries. The browser shows matches grouped as stations, entrances and platforms, and routing starts from the selected waypoint IDs. |
+| **MCP** | A read-only stdio server exposes search, equipment evidence, archived notice replay and the same recovery analysis that powers the browser. |
 
 To inspect or rebuild the graph, use the [data and evaluation guide](docs/evaluation.md). To build a static version, run `npm run build`. Serve the resulting `dist/` directory over HTTP.
 
@@ -56,6 +62,17 @@ Use absolute paths to Node and the script if the host runs from a different work
 Use `find_waypoint` to resolve locations and `inspect_station` to read lift IDs and notice entries. `plan_step_free_transfer` accepts `station`, `from`, `to`, optional `closed` lift IDs and `extraSeconds`. `replay_elevator_notice` returns the closure set and station-wide connectivity at the beginning of the selected recorded notice.
 
 `plan_archived_rail_detour` accepts a notice entry, mapped origin and destination. Pass `@exit` to keep the station fixed while allowing any mapped street exit. It returns scheduled rides, between-platform legs and source advisory text.
+
+`recover_step_free_journey` accepts the same journey with optional `closed` lift IDs, an archived `entry`, or a `failure` edge ID from `plan_step_free_transfer`. It returns the passenger's current point, the effective blocked pathways, ranked mapped options, the time/risk frontier, and official assistance links when available. The ranking favors the original destination, then shorter modeled time. Alternative street-side endpoints require separate confirmation of the outdoor connection.
+
+## Verify
+
+- `npm test` checks route timing, outage dependencies, and the unified recovery result.
+- `npm run verify:mcp` runs three end-to-end tasks through a real stdio client, including the Revere Beach turnback and the Copley source conflict.
+- `npm run bench:switching -- http://127.0.0.1:4173/` measures click-to-ready latency and cancelled worker requests.
+- `npm run bench:temporal` reproduces the [archived time-dependent comparison](docs/temporal.md).
+- `npm run bench:search` compares Relate full-text and hybrid retrieval over 16 labeled station and doorway queries. Hybrid finds the intended result first for 16/16 queries, compared with 11/16 for full-text. All five differences are spelling-error queries in this small comparison. [Query-level results](docs/search-benchmark.json)
+- Run `npx playwright install chromium` and `npm run preview` after building, then run `npm run verify:browser` in another terminal. The check covers 1366×768, 1440×900, and 1920×1080 and saves screenshots in `artifacts/`. Pass a URL after `--` to check a deployment with this interface. The Pages workflow runs this check on the production build before deployment.
 
 ## Evidence and scope
 
