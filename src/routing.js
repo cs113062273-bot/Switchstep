@@ -19,7 +19,7 @@ export function alternateEntrances(station, from, to) {
   })).sort((a, b) => a.route.seconds - b.route.seconds || a.point.localeCompare(b.point));
 }
 
-export function stationImpact(station) {
+export function stationImpact(station, { includeConnectivity = false } = {}) {
   const choices = endpoints(station);
   function reachable(edges) {
     const forward = adjacency(edges, 'from');
@@ -51,13 +51,19 @@ export function stationImpact(station) {
   const all = reachable(station.edges);
   const active = station.edges.filter(edge => !edge.closed);
   const now = reachable(active);
+  const entrances = choices.filter(point => point.kind === 'Entrance').map(point => point.id);
+  const platforms = choices.filter(point => point.kind === 'Platform').map(point => point.id);
+  const matrix = pairs => entrances.map(from => platforms.map(to => Number(pairs.has(JSON.stringify([from, to])))).join(''));
+  const connectivity = includeConnectivity && entrances.length && platforms.length
+    ? { entrances, platforms, current: matrix(now) } : null;
   return {
-    baseline: all.size, available: now.size, loss: difference(all, now),
+    baseline: all.size, available: now.size, loss: difference(all, now), ...(connectivity ? { connectivity } : {}),
     lifts: station.lifts.map(lift => {
       const closed = station.edges.some(edge => edge.closed && edge.facility === lift.id);
       const changed = closed ? reachable(station.edges.filter(edge => !edge.closed || edge.facility === lift.id))
         : reachable(active.filter(edge => edge.facility !== lift.id));
-      return { id: lift.id, closed, impact: closed ? difference(changed, now) : difference(now, changed) };
+      return { id: lift.id, closed, impact: closed ? difference(changed, now) : difference(now, changed),
+        ...(connectivity ? { connectivity: matrix(changed) } : {}) };
     })
   };
 }

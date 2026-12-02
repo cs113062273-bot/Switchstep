@@ -7,7 +7,7 @@ import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
 import { serviceClock } from './timetable.js';
-import { directions, frontierChart, html, railDiagram, relationRows } from './analysis-ui.js';
+import { connectivityMatrix, directions, frontierChart, html, railDiagram, relationRows } from './analysis-ui.js';
 
 const $ = id => document.getElementById(id);
 const icons = {
@@ -93,6 +93,7 @@ let stationRequest, planRequest, searchRequest;
 let view = 'compare';
 let recoveryIndex = 0;
 let riskIndex = -1;
+let evidenceSource = 'planned';
 let directionEdge = '';
 let dependencyEdges = new Map();
 let impactLiftId = '';
@@ -274,7 +275,7 @@ function rememberCamera() {
 function planPresentation() {
   return {
     recovery: recoverySignature(selectedRecovery()), risk: routeSignature(result?.frontier[riskIndex]),
-    directionEdge, failure: activeFailure?.edge, approach: routeSignature(result?.fastest),
+    directionEdge, evidenceSource, failure: activeFailure?.edge, approach: routeSignature(result?.fastest),
     detour: routeSignature(activeFailure?.recovery), replayElapsed, replayPhase
   };
 }
@@ -417,6 +418,7 @@ function restorePlanPresentation(previous) {
   directionEdge = options[recoveryIndex]?.route.edges.some(edge => edge.id === previous?.directionEdge)
     ? previous.directionEdge : '';
   riskIndex = previous?.risk == null ? -1 : (result?.frontier || []).findIndex(route => routeSignature(route) === previous.risk);
+  evidenceSource = previous?.evidenceSource || 'planned';
 }
 
 async function refreshPlan(failure = '', previous = planPresentation(), railSelection = railChoice) {
@@ -439,7 +441,7 @@ async function refreshPlan(failure = '', previous = planPresentation(), railSele
   $('workspace').setAttribute('aria-busy', 'true');
   if (!initialLoad) showLoading('Updating journey…');
   $('run').disabled = $('open-controls').disabled = true;
-  const request = { id: station.id, from, to, budget, pace, closed: [...closed], entry: archivedNotice?.entry, failure };
+  const request = { id: station.id, from, to, budget, pace, closed: [...closed], entry: archivedNotice?.entry, failure, includeConnectivity: true };
   try {
     const next = await workerCall('plan', request, [], signal);
     if (version !== planVersion) return;
@@ -607,19 +609,23 @@ function showOptions() {
     ${options.length ? `<div class="option-grid" aria-label="Compare recovery options">${options.map((option, index) => `
       <button type="button" class="option-card" data-option="${index}" aria-pressed="${index === recoveryIndex}">
         <span class="option-name">${html(optionTitle(option))}</span>
-        <b class="option-total">${timeText(option.totalSeconds)}</b>
+        <span class="option-duration"><b class="option-total">${timeText(option.conditional ? option.route.seconds : option.totalSeconds)}</b>
+          <small>${option.conditional ? 'Mapped portion only' : 'Total from original departure'}</small></span>
         <span class="option-place">${html(pointName(option.kind === 'entrance' ? option.from : option.to))}</span>
-        <span class="option-facts"><span>Walk</span><b>${timeText(walkingTime(option.route))}</b>
-        <span>Lifts</span><b title="${html(option.requiredLifts.map(liftText).join(' · '))}">${html(optionLifts(option, options.length > 1))}</b>
-        <span>Transfers</span><b>${Math.max(0, (option.route.rides || 0) - 1)}</b></span>
-        ${option.conditional ? '<small>Alternate doorway</small>' : ''}
+        <span class="option-facts">
+          ${recovery.incident ? `<span>Elapsed before closure</span><b>${timeText(recovery.incident.prefix)}</b>` : ''}
+          ${recovery.incident && !option.conditional ? `<span>Remaining from landing</span><b>${timeText(option.route.seconds)}</b>` : ''}
+          <span>${recovery.incident && !option.conditional ? 'Remaining walk' : 'Mapped walk'}</span><b>${timeText(walkingTime(option.route))}</b>
+          <span>${recovery.incident && !option.conditional ? 'Remaining lifts' : 'Mapped lifts'}</span><b title="${html(option.requiredLifts.map(liftText).join(' · '))}">${html(optionLifts(option, options.length > 1))}</b>
+          <span>Transfers on this segment</span><b>${Math.max(0, (option.route.rides || 0) - 1)}</b></span>
+        ${option.conditional ? '<small>Street connection time unknown</small>' : ''}
       </button>`).join('')}</div>` : status && railStatus === 'loading' ? '' :
       analysisEmpty('No mapped step-free recovery', 'Try changing the outage or the journey endpoints.', 'Edit journey')}
     ${status ? `<p role="status">${status}</p>` : ''}
-    ${chosen && !chosen.route.rides ? `<div class="analysis-subhead"><h3>Directions</h3><span>${timeText(chosen.route.seconds)} from this point</span></div>
-      ${chosen.conditional ? '<p>Confirm the street connection for this alternate doorway.</p>' : ''}
-      ${options.length > 1 && chosen.requiredLifts.length ? `<p>Required lifts · ${html(chosen.requiredLifts.map(liftText).join(' · '))}</p>` : ''}
-      ${recovery.incident ? `<p>Total includes ${timeText(recovery.incident.prefix)} to the failed landing.</p>` : ''}
+    ${chosen?.conditional ? `<p class="route-scope">The mapped route ${chosen.kind === 'entrance'
+      ? 'starts at the alternate entrance' : 'ends at the alternate exit'}. Confirm the outdoor connection and allow extra time.</p>` : ''}
+    ${chosen && !chosen.route.rides ? `<div class="analysis-subhead"><h3>Directions</h3><span>${timeText(chosen.route.seconds)} mapped</span></div>
+      ${options.length > 1 && chosen.requiredLifts.length ? `<p>Required lifts on the mapped route · ${html(chosen.requiredLifts.map(liftText).join(' · '))}</p>` : ''}
       ${directions(chosen.route, directionEdge, pointName, liftText)}` : ''}
     ${chosen?.route.rides ? `<div id="rail-slot"></div><div class="analysis-subhead"><h3>Scheduled journey</h3><span>${html(railResult.date)}</span></div>
       <dl class="analysis-stats rail-stats"><div><dt>Station pathways</dt><dd>${timeText(chosen.walkingSeconds)}</dd></div><div><dt>Waiting</dt><dd>${timeText(chosen.waitingSeconds)}</dd></div><div><dt>On trains</dt><dd>${timeText(chosen.ridingSeconds)}</dd></div></dl>
@@ -632,9 +638,10 @@ function showOptions() {
       <a href="${recovery.assistance.contact}" target="_blank" rel="noopener">MBTA customer support</a></section>` : ''}`;
 }
 
+function plannedRoute() { return result?.recommended || result?.fastest; }
+
 function preferredRisk(rows) {
-  const signature = route => route?.edges.map(edge => edge.id).join('|');
-  return Math.max(0, rows.findIndex(route => signature(route) === signature(result?.recommended || result?.fastest)));
+  return Math.max(0, rows.findIndex(route => routeSignature(route) === routeSignature(plannedRoute())));
 }
 
 function showFrontier() {
@@ -653,6 +660,7 @@ function showFrontier() {
     return index === recommended && row.worst != null ? (index === 0 ? 'Fastest · recommended' : 'Recommended') : index === 0 ? 'Fastest' : `Option ${index + 1}`;
   };
   const row = rows[riskIndex];
+  const applied = routeSignature(row) === routeSignature(plannedRoute());
   const lifts = [...new Set(row.edges.map(edge => edge.facility).filter(Boolean))];
   const saved = rows[0].worst == null || row.worst == null ? null : rows[0].worst - row.worst;
   panel.innerHTML = `<header class="analysis-title"><h2>Risk analysis</h2><p>Worst-case time when one elevator fails on arrival</p></header>
@@ -660,6 +668,7 @@ function showFrontier() {
       ${rows.length > 1 ? `<div>${frontierChart(rows, riskIndex, label)}</div>` : ''}
       <section class="risk-selection" aria-label="Selected route">
         <h3>${html(label(row))}</h3>
+        <p class="risk-state" role="status">${applied ? 'In use for this journey' : 'Preview only'}</p>
         <dl class="analysis-stats">
           <div><dt>Normal</dt><dd>${timeText(row.seconds)}</dd></div>
           ${rows.length > 1 ? `<div><dt>Extra time</dt><dd>${positiveTime(row.extra)}</dd></div>` : ''}
@@ -669,6 +678,8 @@ function showFrontier() {
         </dl>
         ${row.worst == null ? '<p>A single elevator outage can disconnect this route.</p>' : ''}
         <h4>Required lifts</h4><p>${lifts.length ? html(lifts.map(liftText).join(' · ')) : 'None'}</p>
+        ${applied ? '' : `<button type="button" class="button accent" data-apply-risk>Use this route</button>
+          <p>Sets the backup time budget to ${timeText(row.extra)}.</p>`}
       </section>
     </div>
     ${rows.length > 1 ? `<details class="analysis-extra"><summary>Frontier data</summary>
@@ -762,12 +773,44 @@ function railPreview() { return view === 'options' && Boolean(selectedRecovery()
 function previewRoute() {
   if (view === 'options') return selectedRecovery()?.route;
   if (view === 'frontier') return result?.frontier[riskIndex];
+  if (view === 'evidence' && evidenceSource !== 'planned') {
+    const { route } = evidenceRoute();
+    return route?.rides ? null : route;
+  }
   return null;
 }
 
+function evidenceRoute() {
+  if (evidenceSource === 'risk') {
+    const route = result?.frontier[riskIndex];
+    if (route) return {
+      route, from: getSelection().from,
+      label: routeSignature(route) === routeSignature(plannedRoute()) ? 'Risk route in use' : 'Risk route preview'
+    };
+  }
+  if (evidenceSource === 'recovery') {
+    const option = selectedRecovery();
+    if (option) return { route: option.route, from: option.from, label: `Recovery · ${optionTitle(option)}` };
+  }
+  const route = activeFailure?.recovery || plannedRoute() || result?.restoration;
+  return {
+    route, from: activeFailure?.recovery ? activeFailure.before : getSelection().from,
+    label: activeFailure?.recovery ? 'Detour from the failed elevator' : route === result?.restoration ? 'Route if lifts reopen' : 'Route in use'
+  };
+}
+
 function evidenceLift() {
-  return previewLifts.get('evidence') || inspectedLift || activeFailure?.facility ||
-    [...closed][0] || result?.fastest?.attempts[0]?.facility;
+  const inspected = previewLifts.get('evidence');
+  if (inspected) return inspected;
+  if (evidenceSource !== 'planned' && evidenceRoute().route) return null;
+  return inspectedLift || activeFailure?.facility || [...closed][0] || result?.fastest?.attempts[0]?.facility;
+}
+
+function selectEvidenceSource(next, candidateChanged = false) {
+  if (!candidateChanged && evidenceSource === next) return;
+  evidenceSource = next;
+  previewLifts.delete('evidence');
+  dependencyEdges.delete('evidence');
 }
 
 function impactLift() {
@@ -878,7 +921,8 @@ async function renderStationModel(preserve = true) {
     const focus = result.stationImpact.lifts.find(row => row.id === lift);
     const origin = getSelection().from;
     const route = previewRoute();
-    const from = view === 'options' ? selectedRecovery()?.from || origin : origin;
+    const from = view === 'options' ? selectedRecovery()?.from || origin :
+      view === 'evidence' && route ? evidenceRoute().from : origin;
     const shown = stationScene.update(station, result, origin, onStation ? activeFailure : null, {
       focus, exploded, focusedFloor: onStation ? focusedFloor : '', compact: !onStation,
       preview: route ? { route, from, type: 'plan' } : null, camera: cameraStates.get(view),
@@ -941,8 +985,14 @@ function onStationFallback() {
 function showEvidence() {
   const focused = evidenceLift();
   const links = result?.dependencies.filter(row => row.facility === focused) || [];
-  const route = activeFailure?.recovery || result?.recommended || result?.fastest || result?.restoration;
-  const routeLinks = route?.edges.map(edge => ({ ...edge, leg: edge.id })) || [];
+  const { route, from, label } = evidenceRoute();
+  const routeLinks = route?.edges.filter(edge => edge.id).map(edge => ({ ...edge, leg: edge.id })) || [];
+  const name = id => {
+    const edge = route?.edges.find(edge => edge.from === id || edge.to === id);
+    const point = edge?.from === id ? edge.fromPoint : edge?.toPoint;
+    return point?.station !== station?.id && point ? `${point.stationName} · ${point.name}` : pointName(id);
+  };
+  const routeLifts = [...new Set(routeLinks.map(edge => edge.facility).filter(Boolean))];
   const conflicts = archivedNotice?.conflicts || [];
   const blocked = conflicts.find(item => item.reason === 'inaccessible_endpoint');
   const conflictLinks = conflicts.map(item => ({
@@ -950,7 +1000,7 @@ function showEvidence() {
     to: item.to === item.blockedStop ? item.blockedName : pointName(item.to),
     leg: item.pathway, facility: item.facility
   }));
-  const graph = links.length ? links : routeLinks.slice(0, 4);
+  const graph = links.length ? links : routeLinks.slice(0, 5);
   const guidance = archivedNotice?.guidance;
   const citedLift = blocked && guidance?.split(/(?<=[.!?])\s+/).find(sentence =>
     sentence.toLowerCase().includes(`elevator ${blocked.facility}`.toLowerCase())
@@ -973,13 +1023,20 @@ function showEvidence() {
     ${blocked && guidance ? `<details class="analysis-extra"><summary>Full MBTA advisory</summary><p><b>${html(archivedNotice.title)}</b></p><p>${html(guidance)}</p></details>` : ''}
     ${statusSnapshot ? `<h3>Imported MBTA records</h3><p>${html(noticeDate(statusSnapshot.at))} ET</p>
       ${statusSnapshot.notices.length ? `<ul>${statusSnapshot.notices.map(notice => `<li><b>#${html(notice.lift)}</b> · ${html(notice.title)}</li>`).join('')}</ul>` : '<p>No matching closures in this file.</p>'}` : ''}
+    <section class="evidence-context" aria-label="Evidence subject">
+      ${route ? `<h3>${html(label)}</h3><p>${html(name(from))} → ${html(name(route.end))} · ${timeText(route.seconds)}</p>
+        <p>Route lift dependencies · ${routeLifts.length ? html(routeLifts.map(liftText).join(' · ')) : 'None'}</p>` : '<p>No mapped journey available for this scenario.</p>'}
+      ${route?.rides ? `<p>Scheduled rides · ${route.edges.filter(edge => edge.type === 'ride').map(edge =>
+        html(`${edge.fromPoint.stationName} → ${edge.toPoint.stationName} (${serviceClock(edge.start)} ET)`)).join(' · ')}</p>` : ''}
+      ${focused ? `<p>Inspected station equipment · ${html(liftText(focused))}</p>` : ''}
+    </section>
     ${graph.length ? `<div class="analysis-subhead"><h3>${links.length ? 'Elevator and its pathways' : 'Pathways on the selected route'}</h3><span>Point → Leg → Point</span></div>
       ${relationRows(graph.map((edge, index) => ({
         ...edge, label: `Pathway ${index + 1}`
-      })), pointName, liftText, { selectable: true, selected: dependencyEdges.get('evidence') })}` : ''}
+      })), name, liftText, { selectable: !route?.rides || Boolean(links.length), selected: dependencyEdges.get('evidence') })}` : ''}
     <details class="analysis-extra"><summary>Developer evidence and pathway IDs</summary>
       <p>${html(source?.version)}</p>
-      ${routeLinks.length ? `<ul>${routeLinks.map(edge => `<li><code>${html(edge.id)}</code> · ${html(pointName(edge.from))} → ${html(pointName(edge.to))} · ${html(edge.timingBasis)}</li>`).join('')}</ul>` : ''}
+      ${routeLinks.length ? `<ul>${routeLinks.map(edge => `<li><code>${html(edge.id)}</code> · ${html(name(edge.from))} → ${html(name(edge.to))}${edge.timingBasis ? ' · ' + html(edge.timingBasis) : ''}</li>`).join('')}</ul>` : ''}
       <pre>${html(topologyCypher.trim())}</pre><pre>${html(dependenceCypher.trim())}</pre>
     </details>`;
 }
@@ -1018,7 +1075,8 @@ function showImpact() {
         <h3>Elevators</h3><div class="lift-ranking-list">${ranked.map(row => `<button type="button" data-impact-lift="${html(row.id)}" aria-pressed="${row.id === focus?.id}">
           <span>${html(liftText(row.id))}</span><b>${row.impact.count}</b><small>${row.closed ? 'Restorable' : 'At risk'}</small></button>`).join('')}</div>
       </section>` : ''}
-    </div>`;
+    </div>
+    ${connectivityMatrix(impact.connectivity, focus, pointName, liftText)}`;
 }
 
 const analysisViews = { options: showOptions, frontier: showFrontier, impact: showImpact, evidence: showEvidence };
@@ -1086,6 +1144,10 @@ function render() {
 
 function showView(next) {
   if (next === view || next !== 'compare' && !analysisViews[next]) return;
+  if (next === 'evidence') {
+    if (view === 'options' && selectedRecovery()) selectEvidenceSource('recovery');
+    if (view === 'frontier' && result?.frontier[riskIndex]) selectEvidenceSource('risk');
+  }
   rememberCamera();
   rememberDisclosures();
   analysisScroll.set(view, window.scrollY);
@@ -1695,6 +1757,19 @@ document.addEventListener('click', async event => {
   if (!action) return;
   if (action.dataset.view) showView(action.dataset.view);
   if (action.hasAttribute('data-configure')) $('open-controls').click();
+  if (action.hasAttribute('data-apply-risk') && !$('run').disabled) {
+    const route = result?.frontier[riskIndex];
+    if (!route) return;
+    const value = String(route.extra);
+    if (![...$('budget').options].some(option => option.value === value)) {
+      $('budget').add(new Option(`Up to ${timeText(route.extra)}`, value));
+    }
+    $('budget').value = value;
+    selectEvidenceSource('risk');
+    await refreshPlan(activeFailure?.edge);
+    $('frontier-view').querySelector('.frontier-point[aria-pressed="true"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (action.hasAttribute('data-focus-selection')) stationScene?.focusSelection(reducedReplay.matches);
   if (action.hasAttribute('data-replay')) playReplay();
   if (action.hasAttribute('data-restart')) playReplay(true);
@@ -1711,6 +1786,7 @@ document.addEventListener('click', async event => {
   if (option !== undefined) {
     if (recoveryIndex === Number(option)) return;
     recoveryIndex = Number(option);
+    selectEvidenceSource('recovery', true);
     directionEdge = '';
     const path = selectedRecovery()?.route;
     if (path?.rides) {
@@ -1720,6 +1796,7 @@ document.addEventListener('click', async event => {
   } else if (risk !== undefined) {
     if (riskIndex === Number(risk)) return;
     riskIndex = Number(risk);
+    selectEvidenceSource('risk', true);
   } else if (step !== undefined) {
     directionEdge = selectedRecovery()?.route.edges[Number(step)]?.id || '';
   } else if (impactLift) {

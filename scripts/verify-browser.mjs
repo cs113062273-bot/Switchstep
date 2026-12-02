@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const base = process.argv[2] || 'http://127.0.0.1:4173/';
-const screenshots = new URL('../artifacts/ui-round-four/', import.meta.url);
+const screenshots = new URL('../artifacts/ui-round-five/', import.meta.url);
 await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.SWITCHSTEP_CHROMIUM,
@@ -54,7 +54,7 @@ try {
     const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const shot = async (name, fullPage = false) => {
       await frame();
-      assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), `Horizontal overflow in ${name} at ${width}`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Horizontal overflow in ${name} at ${width}`);
       await page.screenshot({ path: fileURLToPath(new URL(`${width}-${name}.png`, screenshots)), fullPage });
     };
     const aside = page.locator('.sidebar');
@@ -103,7 +103,7 @@ try {
     await go('Recovery');
     assert(await aside.isHidden());
     assert(await page.locator('#compare-view').isHidden());
-    assert.match(await page.locator('#options-view').innerText(), /Station reroute[\s\S]*Walk[\s\S]*Lifts[\s\S]*Transfers[\s\S]*Directions/);
+    assert.match(await page.locator('#options-view').innerText(), /Station reroute[\s\S]*16m 44s[\s\S]*Total from original departure[\s\S]*Elapsed before closure[\s\S]*4m 49s[\s\S]*Remaining from landing[\s\S]*11m 55s[\s\S]*Remaining walk[\s\S]*10m 25s[\s\S]*Remaining lifts/);
     assert(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight && document.querySelector('#analysis-workspace').scrollHeight === document.querySelector('#analysis-workspace').clientHeight));
     const analysis = await page.locator('#analysis-workspace').boundingBox();
     assert(analysis.width > width * .91);
@@ -124,6 +124,27 @@ try {
     assert.match(await page.locator('.risk-selection').innerText(), /19s[\s\S]*9m 38s/);
     await page.locator('.frontier-point[data-risk="0"]').click();
     assert.match(await page.locator('.risk-selection').innerText(), /Fastest/);
+    const preview = page.locator('.risk-selection');
+    assert.match(await preview.innerText(), /Preview only/);
+    assert.equal(await page.locator('#budget').inputValue(), '60');
+    await go('Evidence');
+    assert.match(await page.locator('.evidence-context').innerText(), /Risk route preview[\s\S]*#754/);
+    await go('Risk analysis');
+    if (width === 1366) {
+      await page.getByRole('button', { name: 'Use this route', exact: true }).click();
+      await ready();
+      assert.match(await preview.innerText(), /In use for this journey/);
+      assert.equal(await page.locator('#budget').inputValue(), '0');
+      await page.locator('.frontier-point[data-risk="1"]').click();
+      assert.match(await preview.innerText(), /Preview only/);
+      await page.getByRole('button', { name: 'Use this route', exact: true }).click();
+      await ready();
+      assert.equal(await page.locator('#budget').inputValue(), '19');
+      assert.match(await preview.innerText(), /In use for this journey/);
+      await go('Evidence');
+      assert.match(await page.locator('.evidence-context').innerText(), /Risk route in use[\s\S]*Route lift dependencies · None/);
+      await go('Risk analysis');
+    }
     await page.locator('.frontier-point[data-risk="1"]').click();
     assert.equal(await activeTab(), 'Risk analysis');
     await shot('05-risk');
@@ -166,11 +187,17 @@ try {
     assert.match(await page.locator('#scene-empty').innerText(), /geometry is incomplete/);
     await page.getByRole('button', { name: 'Hide 3D', exact: true }).click();
     await go('Recovery');
+    await page.locator('[data-option="1"]').click();
+    assert.match(await page.locator('[data-option="1"]').innerText(), /Mapped portion only[\s\S]*Street connection time unknown/);
+    assert.doesNotMatch(await page.locator('[data-option="1"]').innerText(), /Total from original departure/);
     await shot('09-aquarium-recovery', true);
+    await go('Evidence');
+    assert.match(await page.locator('.evidence-context').innerText(), /Recovery · Alternate entrance[\s\S]*Waterfront and New England Aquarium/);
     await go('Impact');
     await page.locator('[data-impact-lift="915"]').click();
     assert.match(await page.locator('#impact-view').innerText(), /State St \(South\)/);
-    await shot('10-aquarium-impact');
+    assert(await page.locator('.connectivity-matrix td.matrix-lost').count() > 0);
+    await shot('10-aquarium-impact', true);
     await go('Evidence');
     await page.locator('#evidence-view [data-dependency-leg]').first().click();
     assert.equal(await page.locator('#evidence-view [data-dependency-leg]').first().getAttribute('aria-pressed'), 'true');
@@ -251,6 +278,14 @@ try {
 
     await choose(0);
     assert.equal(await activeTab(), 'Impact');
+    if (width === 1366) {
+      await choose(3);
+      await page.locator('[data-impact-lift="926"]').click();
+      assert(await page.locator('.connectivity-matrix td.matrix-restored').count() > 0);
+      assert(await page.locator('.connectivity-matrix').evaluate(table => table.querySelectorAll('thead th').length > 2));
+      await shot('14-archived-matrix', true);
+      await choose(0);
+    }
     await go('Recovery');
     assert.equal(await page.locator('[data-step="1"]').getAttribute('aria-pressed'), 'true');
     assert(await page.getByRole('button', { name: 'Hide 3D', exact: true }).isVisible());

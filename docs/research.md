@@ -67,3 +67,32 @@ Relate 選用 v1.5.0，查閱該標籤底下的 WASM binding、Hybrid Search ADR
 兩個獨立歷史期間各用原期間的站體、班表與公告，重放新增的 69 個停用視窗。611 個斷開的入口與月台配對中，349 個可改用另一個入口。51 個站內已無可達出口的月台案例中，16 個可透過兩段以內的班表車程抵達原站另一個出口。Copley 的公告與 GTFS 矛盾另作為可追查的案例保留。[歷史期間驗證](recovery.md)
 
 現有外部證據涵蓋公共拓撲、實際公告和可重複的同條件演算法對照。外部乘客試用、實地計時、日後新投稿和正式評審分數仍無資料。
+
+
+## 2026-12-02 第五輪複核
+
+官方評分為 Relate 與關聯情境 30 分、功能完整度 25 分、實用性 20 分、文件與可重現性 15 分、創意 10 分。台灣截止時間為 2026 年 12 月 12 日上午 10:00。規則接受可操作的 Demo 連結，要求公開 GitHub 倉庫有 `relate` 主題，並在提交中說明 Relate、第三方與 AI 工具的用途。Switchstep 的公開倉庫已具備主題與可執行網頁。 [官方規則](https://relate.devpost.com/rules) · [評分標準](https://relate.devpost.com/) · [Switchstep 倉庫](https://github.com/cs113062273-bot/Switchstep)
+
+| 同場作品 | 公開做法與對 Switchstep 的比較 |
+|---|---|
+| Groundwork | 作者公布跨三個程式庫的 703 個留出案例，提供可重現的議題回放。Switchstep 可用逐案公告、班表與原始圖關係提供同類型的檢查入口。 [投稿](https://devpost.com/software/groundwork-duek4f) |
+| Prometheus | 作者以 945 萬件美國專利做歷史預測，明確限制查詢可見的時間。Switchstep 的回放也區分當時可見狀態與使用完整時間窗的事後上界。 [原始碼與實驗](https://github.com/Rishikoli/prometheus) |
+| GraphSentinel | 用圖追查代理輸出內容的資料傳遞關係。Switchstep 的 Evidence 將同一原則用於站內通道、設備和有日期的列車班次。 [原始碼](https://github.com/kaustubh-darekar/GraphSentinel) |
+| Spillikin | 根據 SQL 欄位級依賴預覽變更影響。Switchstep 的 Impact 矩陣把設備條件變更對照到各入口與月台的可達性。 [投稿](https://devpost.com/software/spillikin) |
+| Crosswalk | 把每項稽核結論連到可重跑的圖路徑。作者以同一模型回覆 20 個問題，自報圖模式答對 19 題，試算表模式答對 9 題。 [投稿與比較](https://devpost.com/software/crosswalk-audit-prep-ai-that-answers-with-receipts) |
+| StepFree Relay | 同樣在瀏覽器使用 Relate 決定無階交通路線，並可比較需要修復的設備組合。Switchstep 的差異在於真實 MBTA 歷史公告、抵達故障點時的已耗成本與時刻表折返。 [原始碼](https://github.com/Gacaca6/stepfree-relay) |
+
+表中競品評估數字由作者公布。Switchstep 的[時間相依實驗](temporal.md)把重查設備後的改善與原有班表能力直接對照。30 個受阻月台案例中，抵達由 11 增至 17。六個新增抵達都能藉由等候站內電梯重開完成，共同抵達的 11 個案例也沒有更快。現有資料能證明設備狀態會改變路徑可行性，未測得時間相依聯合搜尋相對於既有班表與站內等候組合的額外增益。
+
+### 公開版與本機效能
+
+以 Chromium 重跑公開版 `df3f8c7` 的六個案例與五個工作區，驗證 1366×768、1440×900 和 1920×1080 的操作。第五輪在本機 production build 重跑同樣流程，另驗證時間範圍、採用、對應證據與矩陣。 [公開 Demo](https://cs113062273-bot.github.io/Switchstep/)
+
+| 1440×900，點擊至可操作 | 公開版 `df3f8c7` | 第五輪本機 production build（兩次量測） |
+|---|---:|---:|
+| 單次切換中位數（12 組） | 148.1 ms | 130.3–135.3 ms |
+| 單次切換第 95 百分位 | 356.7 ms | 325.9–332.7 ms |
+| 連點中最後一個選擇的中位數（5 組） | 185.2 ms | 160.0–165.0 ms |
+| 連點最慢一組 | 1909.3 ms | 1874.6–1916.0 ms |
+
+本機最慢一組選中的案例是 Nov 28 notice，會等班表搜尋完成。量測包含資料與分析都就緒的時間。班表載入改為按批次讓出 Worker，普通站內查詢可在批次間執行。測試在本機送出 20 筆取消，其中 4 筆是班表請求，收到 18 筆取消後才送達的回覆，最終選取及畫面維持正確，且量測期間無主執行緒長任務。同步運算已開始時仍可能耗時至該次查詢結束。公開與本機的資料傳輸路徑不同，樣本量有限。使用 [切換量測腳本](../scripts/switching-benchmark.mjs) 可重跑。

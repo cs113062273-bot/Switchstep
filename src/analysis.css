@@ -285,3 +285,27 @@ button.relation-node[aria-pressed="true"] { border-color: #6bc7aa; background: #
   .analysis-nav { overflow-x: auto }
   .analysis-nav button { padding-inline: 8px }
 }
+
+
+.option-duration { display: grid; gap: 2px }
+.option-duration small, .option-facts { color: #b7cdd4 }
+.route-scope { border-inline-start: 2px solid var(--amber); padding-inline-start: 9px }
+.risk-state { color: var(--mint) !important; font-weight: 750 }
+.risk-selection [data-apply-risk] { margin-block-start: 7px }
+.evidence-context { margin-block: 13px; padding: 10px 12px; border-inline-start: 2px solid #65bdaa; background: #172d37 }
+.connectivity-section { margin-block-start: 21px; padding-block-start: 5px; border-top: 1px solid var(--line) }
+.connectivity-scroll { max-width: 100%; overflow-x: auto; padding-block-end: 4px }
+.connectivity-matrix { border-collapse: separate; border-spacing: 3px; width: max-content; max-width: none; font-size: 12px }
+.connectivity-matrix th { min-width: 91px; max-width: 118px; padding: 5px; color: #d5e7e9; vertical-align: bottom; overflow-wrap: anywhere }
+.connectivity-matrix th:first-child { position: sticky; left: 0; background: #10212b; z-index: 1; min-width: 146px; text-align: left }
+.connectivity-matrix td { position: relative; text-align: center; font-size: 15px; border-radius: 4px; min-height: 26px }
+.matrix-connected { color: #acf5de; background: #1b4b40 }
+.matrix-lost { color: #ffd6d6; background: #703c42 }
+.matrix-restored { color: #c9e8ff; background: #285979 }
+.matrix-unavailable { color: #c8d6dd; background: #2b414d }
+.matrix-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 0; margin: 8px 0 0; font-size: 12px; color: #c8d9de }
+.matrix-legend li { display: inline-flex; gap: 5px; align-items: center }
+.matrix-legend span { text-align: center; min-width: 19px; border-radius: 4px }
+.station-heading-copy { flex: 1 }
+.station-heading-copy h1 { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere }
+.station-heading #journey { white-space: normal; overflow-wrap: anywhere; overflow: visible }

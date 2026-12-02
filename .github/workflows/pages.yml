@@ -26,6 +26,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the production build in Chromium
+        run: |
+          npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/switchstep-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:4173/ > /dev/null
+          npm run verify:browser
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

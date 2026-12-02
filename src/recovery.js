@@ -8,7 +8,7 @@ const MBTA_ASSISTANCE = {
 };
 
 export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, budget = 60, entry, failure,
-  frontierLimit = 300, rail = false, mbta = false }) {
+  frontierLimit = 300, rail = false, mbta = false, includeConnectivity = false }) {
   const scenario = entry ? archivedScenario(query, id, entry) : null;
   const closures = [...new Set([...closed, ...(scenario?.closed || [])])];
   const station = getStation(query, id, closures, pace);
@@ -60,7 +60,7 @@ export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, 
   }
   const recommended = frontierLimit === budget ? result : analyze(station, from, to, frontierLimit);
   return {
-    ...result, dependencies, stationImpact: stationImpact(affected),
+    ...result, dependencies, stationImpact: stationImpact(affected, { includeConnectivity }),
     activeEdges: affected.edges.filter(edge => !edge.closed).length,
     frontier: routeFrontier(station, from, to, recommended),
     recovery: {

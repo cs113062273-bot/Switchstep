@@ -71,7 +71,7 @@ function embedding(value) {
 }
 
 function bulk(query, statement, rows) {
-  for (let i = 0; i < rows.length; i += BATCH) query(statement, { rows: rows.slice(i, i + BATCH) });
+  for (const [batchStatement, params] of splitBatches(statement, rows)) query(batchStatement, params);
 }
 
 export function setupGraph(query) {
@@ -158,11 +158,21 @@ export function stationAlerts(query, station) {
 }
 
 export function ingestTimetable(query, timetable) {
+  for (const [statement, params] of timetableBatches(timetable)) query(statement, params);
+}
+
+function* splitBatches(statement, rows) {
+  for (let offset = 0; offset < rows.length; offset += BATCH) {
+    yield [statement, { rows: rows.slice(offset, offset + BATCH) }];
+  }
+}
+
+export function* timetableBatches(timetable) {
   const key = (station, point) => `${station}/${point}`;
-  bulk(query, 'UNWIND $rows AS x CREATE (p:ServicePattern) SET p = x', timetable.patterns.map(
+  yield* splitBatches('UNWIND $rows AS x CREATE (p:ServicePattern) SET p = x', timetable.patterns.map(
     ({ id, route, name, headsign }) => ({ id, route, name, headsign })));
-  bulk(query, 'UNWIND $rows AS x CREATE (c:ServiceCalendar) SET c = x', timetable.services);
-  bulk(query, `UNWIND $rows AS x
+  yield* splitBatches('UNWIND $rows AS x CREATE (c:ServiceCalendar) SET c = x', timetable.services);
+  yield* splitBatches(`UNWIND $rows AS x
     MATCH (p:ServicePattern {id:x.pattern}), (stop:Point {key:x.point})
     CREATE (p)-[:CALLS_AT {position:x.position, flags:x.flags}]->(stop)`,
   timetable.patterns.flatMap(pattern => pattern.calls.map(call => ({
@@ -179,7 +189,7 @@ export function ingestTimetable(query, timetable) {
     }
     for (const [service, times] of grouped) tables.push({ pattern: pattern.id, service, ...times });
   }
-  bulk(query, `UNWIND $rows AS x
+  yield* splitBatches(`UNWIND $rows AS x
     MATCH (p:ServicePattern {id:x.pattern}), (c:ServiceCalendar {id:x.service})
     CREATE (p)-[:DEPARTURES]->(:DepartureTable {arr:x.arr, dep:x.dep})-[:VALID_ON]->(c)`, tables);
 }

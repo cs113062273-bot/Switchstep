@@ -1,7 +1,7 @@
 import init, { RelateDb } from '@relate/relate-wasm';
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { parseFeed } from './feed.js';
-import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, ingestTimetable, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
+import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, timetableBatches, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
 import { endpoints } from './routing.js';
 import { recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
@@ -68,8 +68,21 @@ async function prepareNetwork() {
       const data = await response.json();
       if (owner !== db) throw new Error('The loaded station feed changed.');
       const ids = new Set(data.patterns.flatMap(pattern => pattern.calls.map(call => call.station)));
-      for (const id of ids) seedStation(id);
-      ingestTimetable(query, data);
+      // Station operations can run between complete graph writes. Timetable
+      // queries still await the shared network promise.
+      const yieldNetwork = async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (owner !== db) throw new Error('The loaded station feed changed.');
+      };
+      for (const id of ids) {
+        if (seeded.has(id)) continue;
+        seedStation(id);
+        await yieldNetwork();
+      }
+      for (const [statement, params] of timetableBatches(data)) {
+        query(statement, params);
+        await yieldNetwork();
+      }
     })().catch(error => {
       if (owner === db) networkReady = null;
       throw error;

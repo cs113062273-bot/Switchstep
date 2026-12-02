@@ -1,3 +1,4 @@
+import { planTimetable } from '../src/timetable.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseMbtaAlertSnapshot } from '../src/alert-snapshot.js';
@@ -83,4 +84,24 @@ test('unified recovery ranks mapped alternatives and reports the actual failure 
   assert.deepEqual(alternate.recovery.options.map(({ kind, to, conditional }) => [kind, to, conditional]),
     [['exit', 'Other exit', true]]);
   assert.equal(alternate.recovery.railStatus, 'no_compatible_service_time');
+});
+
+test('timed lift traversal can wait for reopening and continuation preserves the ride limit', () => {
+  const service = {
+    call: { name: 'Line', headsign: 'Exit' }, index: 0,
+    stops: [{ position: 1, point: 'exit' }],
+    runs: [{ arr: [12, 22], dep: [12, 22] }, { arr: [30, 40], dep: [30, 40] }]
+  };
+  const network = {
+    walks: new Map([['entrance', [{ from: 'entrance', to: 'platform', facility: 'lift', seconds: 5 }]]]),
+    departures: new Map([['platform', [service]]])
+  };
+  const goals = new Set(['exit']);
+  assert.equal(planTimetable(network, 'entrance', goals, 0).arrival, 22);
+  const reopening = { walkStart: (edge, at) => edge.facility ? Math.max(at, 10) : at };
+  const timed = planTimetable(network, 'entrance', goals, 0, reopening);
+  assert.equal(timed.edges[0].start, 10);
+  assert.equal(timed.arrival, 40);
+  assert.equal(planTimetable(network, 'entrance', goals, 0, { walkStart: () => null }), null);
+  assert.equal(planTimetable(network, 'entrance', goals, 0, { ...reopening, maxRides: 1, ridesTaken: 1 }), null);
 });

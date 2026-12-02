@@ -65,6 +65,40 @@ export function relationRows(links, pointName, liftText, { selectable = false, s
   </div>`).join('')}</div>`;
 }
 
+export function connectivityMatrix(connectivity, lift, pointName, liftText) {
+  if (!connectivity || !lift?.connectivity) return '';
+  const { entrances, platforms, current } = connectivity;
+  const states = {
+    connected: { symbol: '✓', label: 'Connected' },
+    lost: { symbol: '×', label: 'Lost if closed' },
+    restored: { symbol: '+', label: 'Restored if reopened' },
+    unavailable: { symbol: '—', label: 'Unavailable' }
+  };
+  const state = (row, column) => {
+    const before = current[row][column] === '1';
+    const after = lift.connectivity[row][column] === '1';
+    if (before) return after ? 'connected' : 'lost';
+    return after ? 'restored' : 'unavailable';
+  };
+  return `<section class="connectivity-section" aria-labelledby="connectivity-title">
+    <div class="analysis-subhead"><h3 id="connectivity-title">Station connectivity</h3></div>
+    <p>Entrance → platform · If ${html(liftText(lift.id))} ${lift.closed ? 'reopens' : 'closes'}</p>
+    <div class="connectivity-scroll" tabindex="0" role="region" aria-label="Entrance to platform matrix">
+      <table class="connectivity-matrix">
+        <thead><tr><th scope="col">Entrance</th>${platforms.map(id => `<th scope="col">${html(pointName(id))}</th>`).join('')}</tr></thead>
+        <tbody>${entrances.map((entrance, row) => `<tr><th scope="row">${html(pointName(entrance))}</th>
+          ${platforms.map((platform, column) => {
+            const key = state(row, column);
+            const status = states[key];
+            return `<td class="matrix-${key}" title="${html(`${pointName(entrance)} → ${pointName(platform)} · ${status.label}`)}">
+              <span aria-hidden="true">${status.symbol}</span><span class="sr-only">${status.label}</span></td>`;
+          }).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <ul class="matrix-legend">${Object.entries(states).map(([key, status]) => `<li><span class="matrix-${key}" aria-hidden="true">${status.symbol}</span>${status.label}</li>`).join('')}</ul>
+  </section>`;
+}
+
 export function railDiagram(path, pointName) {
   const rides = path.edges.filter(edge => edge.type === 'ride');
   const first = rides[0], last = rides.at(-1), second = rides[1];
