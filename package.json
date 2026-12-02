@@ -1,0 +1,33 @@
+{
+  "name": "switchstep",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "data": "node scripts/import-feed.mjs",
+    "store": "node scripts/store.mjs",
+    "mcp": "node scripts/mcp.mjs",
+    "bench": "node scripts/benchmark.mjs",
+    "bench:recovery": "node scripts/recovery-benchmark.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.0",
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "@relate/relate": "1.5.0",
+    "@relate/relate-wasm": "1.5.0",
+    "fflate": "0.8.2",
+    "papaparse": "5.5.3",
+    "three": "0.187.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "vite": "7.2.7"
+  }
+}

@@ -1,0 +1,657 @@
+{
+  "source": {
+    "name": "MassDOT / MBTA",
+    "url": "https://cdn.mbta.com/archive/20261120.zip",
+    "terms": "https://www.mass.gov/doc/developers-license-agreement-11132009/download",
+    "version": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
+    "from": "20261120",
+    "through": "20261212",
+    "ignoredCrossStation": 2,
+    "excludedPathways": 1277,
+    "ambiguousElevatorLegs": 2
+  },
+  "totals": {
+    "windows": 53,
+    "disconnectedDoorPlatformPairs": 260,
+    "doorwayAlternatives": 164,
+    "platformWindowsWithoutExit": 30,
+    "restoredByRail": 11,
+    "windowsWithRail": 11
+  },
+  "agencyChecks": [
+    {
+      "id": "1047077",
+      "window": "1047077-885-1795446181-1795455241",
+      "station": "Revere Beach",
+      "turnAt": [
+        "Wonderland"
+      ],
+      "expectedElevator": "884",
+      "via": [
+        "Wonderland"
+      ],
+      "matched": true,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 801,
+      "exit": "door-rbmnl-main",
+      "advisoryDuration": 801,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "Revere Beach",
+          "to": "Wonderland",
+          "route": "Blue Line",
+          "headsign": "Wonderland",
+          "start": 36420,
+          "end": 36540
+        },
+        {
+          "from": "Wonderland",
+          "to": "Revere Beach",
+          "route": "Blue Line",
+          "headsign": "Bowdoin",
+          "start": 36840,
+          "end": 36900
+        }
+      ]
+    },
+    {
+      "id": "1047212",
+      "window": "1047212-861-1795481642-1795487341",
+      "station": "Central",
+      "turnAt": [
+        "Kendall/MIT"
+      ],
+      "expectedElevator": "860",
+      "via": [
+        "Park Street"
+      ],
+      "matched": false,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 1051,
+      "exit": "door-cntsq-obmass",
+      "advisoryDuration": null,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "Central",
+          "to": "Park Street",
+          "route": "Red Line",
+          "headsign": "Ashmont",
+          "start": 71820,
+          "end": 72180
+        },
+        {
+          "from": "Park Street",
+          "to": "Central",
+          "route": "Red Line",
+          "headsign": "Alewife",
+          "start": 72240,
+          "end": 72600
+        }
+      ]
+    },
+    {
+      "id": "1047385",
+      "window": "1047385-980-1795557301-1795562342",
+      "station": "Science Park/West End",
+      "turnAt": [
+        "North Station"
+      ],
+      "expectedElevator": null,
+      "via": [
+        "North Station"
+      ],
+      "matched": true,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 1029,
+      "exit": "door-spmnl-nashuael",
+      "advisoryDuration": 1029,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "Science Park/West End",
+          "to": "North Station",
+          "route": "Green Line D",
+          "headsign": "Riverside",
+          "start": 61020,
+          "end": 61260
+        },
+        {
+          "from": "North Station",
+          "to": "Science Park/West End",
+          "route": "Green Line E",
+          "headsign": "Medford/Tufts",
+          "start": 61620,
+          "end": 61860
+        }
+      ]
+    },
+    {
+      "id": "1047428",
+      "window": "1047428-921-1795564321-1795572061",
+      "station": "Prudential",
+      "turnAt": [
+        "Copley"
+      ],
+      "expectedElevator": "920",
+      "via": [
+        "Arlington"
+      ],
+      "matched": false,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 1769,
+      "exit": "door-prmnl-prudential",
+      "advisoryDuration": null,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "Prudential",
+          "to": "Arlington",
+          "route": "Green Line E",
+          "headsign": "Medford/Tufts",
+          "start": 68280,
+          "end": 68580
+        },
+        {
+          "from": "Arlington",
+          "to": "Prudential",
+          "route": "Green Line E",
+          "headsign": "Heath Street",
+          "start": 69240,
+          "end": 69480
+        }
+      ]
+    },
+    {
+      "id": "1047677",
+      "window": "1047677-936-1795691941-1795804324",
+      "station": "World Trade Center",
+      "turnAt": [
+        "Silver Line Way"
+      ],
+      "expectedElevator": "935",
+      "via": [
+        "Airport"
+      ],
+      "matched": false,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 2063,
+      "exit": "door-wtcst-congress",
+      "advisoryDuration": null,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "World Trade Center",
+          "to": "Airport",
+          "route": "Chelsea Station - South Station",
+          "headsign": "Chelsea",
+          "start": 22980,
+          "end": 23640
+        },
+        {
+          "from": "Airport",
+          "to": "World Trade Center",
+          "route": "Chelsea Station - South Station",
+          "headsign": "South Station",
+          "start": 23880,
+          "end": 24660
+        }
+      ]
+    },
+    {
+      "id": "1048055",
+      "window": "1048055-886-1795989361-1795998061",
+      "station": "Beachmont",
+      "turnAt": [
+        "Suffolk Downs"
+      ],
+      "expectedElevator": "887",
+      "via": [
+        "Suffolk Downs"
+      ],
+      "matched": true,
+      "noStationExit": true,
+      "recovered": true,
+      "duration": 1143,
+      "exit": "door-bmmnl-main",
+      "advisoryDuration": 1143,
+      "conflictingPathwayIds": [],
+      "legs": [
+        {
+          "from": "Beachmont",
+          "to": "Suffolk Downs",
+          "route": "Blue Line",
+          "headsign": "Bowdoin",
+          "start": 61080,
+          "end": 61140
+        },
+        {
+          "from": "Suffolk Downs",
+          "to": "Beachmont",
+          "route": "Blue Line",
+          "headsign": "Wonderland",
+          "start": 61860,
+          "end": 61980
+        }
+      ]
+    },
+    {
+      "id": "1047601",
+      "window": "1047601-977-1795637101-1796124785",
+      "station": "Copley",
+      "turnAt": [
+        "Kenmore",
+        "Prudential"
+      ],
+      "expectedElevator": "976",
+      "via": [],
+      "matched": false,
+      "noStationExit": true,
+      "recovered": false,
+      "duration": null,
+      "exit": null,
+      "advisoryDuration": null,
+      "conflictingPathwayIds": [
+        "coecl-016",
+        "coecl-017"
+      ],
+      "legs": []
+    }
+  ],
+  "recorded": [
+    {
+      "id": "1046557",
+      "station": "Davis",
+      "cases": [
+        {
+          "origin": "70064",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70063",
+          "name": "Ashmont/Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1046911",
+      "station": "Community College",
+      "cases": [
+        {
+          "origin": "70028",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70029",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1046940",
+      "station": "Arlington",
+      "cases": [
+        {
+          "origin": "70157",
+          "name": "Copley & West",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70156",
+          "name": "Park Street & North",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1046943",
+      "station": "Prudential",
+      "cases": [
+        {
+          "origin": "70239",
+          "name": "Heath Street",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70240",
+          "name": "Park Street & North",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047014",
+      "station": "Chinatown",
+      "cases": [
+        {
+          "origin": "70019",
+          "name": "Oak Grove",
+          "via": [
+            "State"
+          ],
+          "exit": "door-chncl-fhelevator",
+          "duration": 1158,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047075",
+      "station": "Broadway",
+      "cases": [
+        {
+          "origin": "70082",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70081",
+          "name": "Ashmont/Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047077",
+      "station": "Revere Beach",
+      "cases": [
+        {
+          "origin": "70058",
+          "name": "Wonderland",
+          "via": [
+            "Wonderland"
+          ],
+          "exit": "door-rbmnl-main",
+          "duration": 801,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047201",
+      "station": "Broadway",
+      "cases": [
+        {
+          "origin": "70082",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70081",
+          "name": "Ashmont/Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047212",
+      "station": "Central",
+      "cases": [
+        {
+          "origin": "70069",
+          "name": "Ashmont/Braintree",
+          "via": [
+            "Park Street"
+          ],
+          "exit": "door-cntsq-obmass",
+          "duration": 1051,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047232",
+      "station": "Chinatown",
+      "cases": [
+        {
+          "origin": "70019",
+          "name": "Oak Grove",
+          "via": [
+            "State"
+          ],
+          "exit": "door-chncl-fhelevator",
+          "duration": 1038,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047385",
+      "station": "Science Park/West End",
+      "cases": [
+        {
+          "origin": "70208",
+          "name": "Copley & West",
+          "via": [
+            "North Station"
+          ],
+          "exit": "door-spmnl-nashuael",
+          "duration": 1029,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047428",
+      "station": "Prudential",
+      "cases": [
+        {
+          "origin": "70240",
+          "name": "Park Street & North",
+          "via": [
+            "Arlington"
+          ],
+          "exit": "door-prmnl-prudential",
+          "duration": 1769,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047411",
+      "station": "Chinatown",
+      "cases": [
+        {
+          "origin": "70019",
+          "name": "Oak Grove",
+          "via": [
+            "State"
+          ],
+          "exit": "door-chncl-fhelevator",
+          "duration": 1218,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047674",
+      "station": "Back Bay",
+      "cases": [
+        {
+          "origin": "70014",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70015",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047673",
+      "station": "Back Bay",
+      "cases": [
+        {
+          "origin": "70014",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70015",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047709",
+      "station": "Tufts Medical Center",
+      "cases": [
+        {
+          "origin": "70017",
+          "name": "Oak Grove",
+          "via": [
+            "State"
+          ],
+          "exit": "door-tumnl-washington",
+          "duration": 1644,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047812",
+      "station": "Revere Beach",
+      "cases": [
+        {
+          "origin": "70058",
+          "name": "Wonderland",
+          "via": [
+            "Wonderland"
+          ],
+          "exit": "door-rbmnl-main",
+          "duration": 1041,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1047677",
+      "station": "World Trade Center",
+      "cases": [
+        {
+          "origin": "74613",
+          "name": "Airport/Design Center/Chelsea",
+          "via": [
+            "Airport"
+          ],
+          "exit": "door-wtcst-congress",
+          "duration": 2063,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1048055",
+      "station": "Beachmont",
+      "cases": [
+        {
+          "origin": "70055",
+          "name": "Bowdoin",
+          "via": [
+            "Suffolk Downs"
+          ],
+          "exit": "door-bmmnl-main",
+          "duration": 1143,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1048092",
+      "station": "Broadway",
+      "cases": [
+        {
+          "origin": "70082",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70081",
+          "name": "Ashmont/Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1047601",
+      "station": "Copley",
+      "cases": [
+        {
+          "origin": "70155",
+          "name": "Kenmore & West, Heath Street",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    }
+  ]
+}

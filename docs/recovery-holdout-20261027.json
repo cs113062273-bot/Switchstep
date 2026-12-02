@@ -1,0 +1,322 @@
+{
+  "source": {
+    "name": "MassDOT / MBTA",
+    "url": "https://cdn.mbta.com/archive/20261027.zip",
+    "terms": "https://www.mass.gov/doc/developers-license-agreement-11132009/download",
+    "version": "Fall 2026, 2026-11-03T23:46:00+00:00, version D",
+    "from": "20261027",
+    "through": "20261101",
+    "ignoredCrossStation": 2,
+    "excludedPathways": 1249,
+    "ambiguousElevatorLegs": 2
+  },
+  "totals": {
+    "windows": 35,
+    "disconnectedDoorPlatformPairs": 359,
+    "doorwayAlternatives": 207,
+    "platformWindowsWithoutExit": 25,
+    "restoredByRail": 10,
+    "windowsWithRail": 6
+  },
+  "agencyChecks": [],
+  "recorded": [
+    {
+      "id": "1041641",
+      "station": "Downtown Crossing",
+      "cases": [
+        {
+          "origin": "70077",
+          "name": "Ashmont/Braintree",
+          "via": [
+            "South Station"
+          ],
+          "exit": "door-dwnxg-101arch",
+          "duration": 958,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1041661",
+      "station": "Kenmore",
+      "cases": [
+        {
+          "origin": "70150",
+          "name": "Park Street & North",
+          "via": [
+            "Arlington"
+          ],
+          "exit": "door-kencl-commonwealth",
+          "duration": 1363,
+          "rides": 2
+        },
+        {
+          "origin": "71150",
+          "name": "Park Street & North",
+          "via": [
+            "Arlington"
+          ],
+          "exit": "door-kencl-commonwealth",
+          "duration": 1363,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1041679",
+      "station": "Back Bay",
+      "cases": [
+        {
+          "origin": "WML-0012-05",
+          "name": "Commuter Rail - Track 5",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "WML-0012-07",
+          "name": "Commuter Rail - Track 7",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1041644",
+      "station": "Kenmore",
+      "cases": [
+        {
+          "origin": "70150",
+          "name": "Park Street & North",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "71150",
+          "name": "Park Street & North",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1039191",
+      "station": "Science Park/West End",
+      "cases": [
+        {
+          "origin": "70207",
+          "name": "Lechmere & North",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1041765",
+      "station": "Central",
+      "cases": [
+        {
+          "origin": "70070",
+          "name": "Alewife",
+          "via": [
+            "Harvard"
+          ],
+          "exit": "door-cntsq-ibmass",
+          "duration": 1007,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1041965",
+      "station": "South Station",
+      "cases": [
+        {
+          "origin": "84611",
+          "name": "Airport",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70080",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70079",
+          "name": "Ashmont/Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "74617",
+          "name": "Exit Only",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "74611",
+          "name": "SL3 Design Center/Chelsea",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1041764",
+      "station": "Kenmore",
+      "cases": [
+        {
+          "origin": "70150",
+          "name": "Park Street & North",
+          "via": [
+            "Arlington"
+          ],
+          "exit": "door-kencl-commonwealth",
+          "duration": 1723,
+          "rides": 2
+        },
+        {
+          "origin": "71150",
+          "name": "Park Street & North",
+          "via": [
+            "Arlington"
+          ],
+          "exit": "door-kencl-commonwealth",
+          "duration": 1723,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1041996",
+      "station": "JFK/UMass",
+      "cases": [
+        {
+          "origin": "70096",
+          "name": "Alewife (from Braintree)",
+          "via": [
+            "Broadway"
+          ],
+          "exit": "door-jfk-columbia",
+          "duration": 1332,
+          "rides": 2
+        },
+        {
+          "origin": "70095",
+          "name": "Braintree",
+          "via": [
+            "Broadway"
+          ],
+          "exit": "door-jfk-columbia",
+          "duration": 1332,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1036639",
+      "station": "Revere Beach",
+      "cases": [
+        {
+          "origin": "70058",
+          "name": "Wonderland",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1042426",
+      "station": "JFK/UMass",
+      "cases": [
+        {
+          "origin": "70096",
+          "name": "Alewife (from Braintree)",
+          "via": [
+            "Broadway"
+          ],
+          "exit": "door-jfk-columbia",
+          "duration": 1212,
+          "rides": 2
+        },
+        {
+          "origin": "70095",
+          "name": "Braintree",
+          "via": [
+            "Broadway"
+          ],
+          "exit": "door-jfk-columbia",
+          "duration": 1212,
+          "rides": 2
+        }
+      ]
+    },
+    {
+      "id": "1042569",
+      "station": "Quincy Center",
+      "cases": [
+        {
+          "origin": "70102",
+          "name": "Alewife",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70101",
+          "name": "Braintree",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    },
+    {
+      "id": "1042626",
+      "station": "Tufts Medical Center",
+      "cases": [
+        {
+          "origin": "70016",
+          "name": "Forest Hills",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        },
+        {
+          "origin": "70017",
+          "name": "Oak Grove",
+          "via": [],
+          "exit": null,
+          "duration": null,
+          "rides": 0
+        }
+      ]
+    }
+  ]
+}
