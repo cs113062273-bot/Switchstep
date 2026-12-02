@@ -21,12 +21,9 @@ body { min-width: 0 }
 :focus-visible { outline-color: var(--mint) }
 .shell { width: calc(100% - 40px); max-width: 1840px }
 .topbar { background: #101f29 }
-.topbar-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; height: auto; min-height: 52px; gap: 10px 16px }
 .brand-mark { background: #244940; border-radius: 6px }
 .brand-mark i { background: var(--mint) }
 .brand { font-size: 21px; letter-spacing: -.05em; white-space: nowrap }
-.top-actions { grid-column: 3; gap: 7px }
-.top-actions .button { min-height: 34px; padding: 6px 8px }
 .runtime { color: var(--muted); margin-right: 3px }
 .runtime i { background: var(--mint); box-shadow: 0 0 8px #75e9bf66 }
 .button, .icon-button { background: #1b323e; color: var(--ink); border-color: var(--line); font-size: 13px }
@@ -45,13 +42,8 @@ body { min-width: 0 }
   display: flex;
   flex-direction: column;
 }
-.station-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; z-index: 2; border-bottom: 1px solid var(--line) }
-.station-heading-copy { display: flex; align-items: baseline; gap: 10px; min-width: 0 }
-.station-heading-actions, .scene-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px }
-.station-heading-actions { flex: none }
 .eyebrow { color: #a3c0c7; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; gap: 9px; margin: 0 0 7px }
 h1 { flex: none; font-size: clamp(17px, 1.5vw, 24px); letter-spacing: -.035em; font-weight: 790; margin: 0; white-space: nowrap }
-.station-heading #journey { color: #bbd0d7; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 1px solid var(--line); padding-left: 10px }
 .scene-mode, .scene-actions { gap: 4px }
 #floor-tools, #camera-tools { padding-left: 8px; border-left: 1px solid var(--line) }
 .scene-mode button, .scene-action, #floor-focus {
@@ -163,9 +155,6 @@ h1 { flex: none; font-size: clamp(17px, 1.5vw, 24px); letter-spacing: -.035em; f
 .switcher button { border: 1px solid var(--line); font-size: 12px; padding: 6px 9px; color: #cbdee4 }
 .switcher button[aria-pressed="true"] { background: #24433e; border-color: #487f70; color: #b0f3dd }
 .switcher button:hover { border-color: #7db9aa }
-.case-row { min-width: 0; min-height: 34px; padding: 0; margin: 0; justify-content: center; flex-wrap: wrap; gap: 5px }
-.case { font-size: 12px; color: #cbdce2; white-space: nowrap; border-color: var(--line); padding: 5px 7px }
-.case[aria-pressed="true"] { background: #1a3934; color: #b5f5df; border-color: #4d8070 }
 .footer { padding: 4px 0 10px; font-size: 12px; color: var(--muted) }
 .footer a { color: #acd6d9 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
@@ -212,9 +201,6 @@ body:has(#scene-dialog[open]) { overflow: hidden }
 
 @media (max-width: 1080px) {
   .shell { width: calc(100% - 30px) }
-  .topbar-inner { gap: 3px 12px; padding-block: 7px }
-  .case-row { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start }
-  .top-actions { grid-row: 1 }
   .profile { height: clamp(460px, calc(100svh - 133px), 1060px) }
 }
 @media (max-width: 900px) {
@@ -224,9 +210,6 @@ body:has(#scene-dialog[open]) { overflow: hidden }
 }
 @media (max-width: 720px) {
   .runtime, .shortcut { display: none }
-  .station-heading, .station-heading-actions, .scene-toolbar { flex-wrap: wrap }
-  .station-heading-actions { flex: 0 1 auto; justify-content: flex-start }
-  .station-heading-copy { width: 100% }
   .legend-footer { display: none }
   #replay-host #replay-steps { grid-template-columns: 1fr }
 }

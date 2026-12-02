@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const base = process.argv[2] || 'http://127.0.0.1:4173/';
-const screenshots = new URL('../artifacts/ui-round-five/', import.meta.url);
+const screenshots = new URL('../artifacts/ui-round-six/', import.meta.url);
 await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.SWITCHSTEP_CHROMIUM,
@@ -13,9 +13,9 @@ const browser = await chromium.launch({
 const failures = [];
 const tabs = ['Station', 'Recovery', 'Risk analysis', 'Impact', 'Evidence'];
 const cases = [
-  ['South Station', 'South Station'], ['Downtown Crossing', 'Downtown Crossing'],
-  ['Government Center', 'Government Center'], ['Nov 28 MBTA notice', 'South Station'],
-  ['Revere Beach rail detour', 'Revere Beach'], ['Copley data conflict', 'Copley']
+  ['Surprise elevator failure', 'South Station'], ['Station reroute', 'Downtown Crossing'],
+  ['Multiple elevator closures', 'Government Center'], ['Historical elevator outage', 'South Station'],
+  ['Rail turnback recovery', 'Revere Beach'], ['Conflicting accessibility records', 'Copley']
 ];
 
 function watch(page) {
@@ -40,15 +40,16 @@ try {
     const nav = page.getByRole('navigation', { name: 'Journey workspace' });
     const go = label => nav.getByRole('button', { name: label, exact: true }).click();
     const activeTab = () => nav.locator('[aria-current="page"]').innerText();
+    const examples = page.getByRole('button', { name: 'Examples', exact: true });
     const choose = async index => {
-      await page.locator('#cases').getByRole('button', { name: cases[index][0], exact: true }).click();
+      await examples.click();
+      await page.locator('#examples-dialog').getByRole('button', { name: new RegExp('^' + cases[index][0]) }).click();
       try {
-        await page.getByRole('heading', { name: cases[index][1], exact: true, level: 1 }).waitFor();
+        await ready();
+        assert.equal(await page.locator('#station-title').innerText(), cases[index][1]);
       } catch (error) {
         throw new Error(`Could not open ${cases[index][0]}. Visible notice: ${await page.locator('#notice').textContent()}. Browser errors: ${failures.join(' · ')}`, { cause: error });
       }
-      await ready();
-      assert.equal(await page.locator('#station-title').innerText(), cases[index][1]);
     };
     const ready = () => page.locator('#workspace[aria-busy="false"]').waitFor();
     const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -69,7 +70,13 @@ try {
 
     await page.goto(base);
     await ready();
-    await canvas.waitFor();
+    try {
+      await canvas.waitFor();
+    } catch (error) {
+      const scene = await page.locator('#scene-empty').textContent();
+      const notice = await page.locator('#notice').textContent();
+      throw new Error(`Opening Station at ${width}×${height}: ${scene}. ${notice}. ${failures.join(' · ')}`, { cause: error });
+    }
     assert.equal(await activeTab(), 'Station');
     assert.equal(await page.locator('#scene-stage').getAttribute('data-architecture'), 'cutaway');
     const finishes = await page.locator('.level-marker[data-finish]').evaluateAll(labels => labels.map(label => label.dataset.finish).sort());
@@ -80,10 +87,19 @@ try {
     const chapterButtons = page.locator('#replay-steps');
     assert.equal(await chapterButtons.locator('button:visible').count(), 4);
     const chapterBox = await chapterButtons.boundingBox();
-    const header = await page.locator('.station-heading').boundingBox();
+    const header = await page.locator('.journey-bar').boundingBox();
     const stage = await canvas.boundingBox();
-    assert(header.height <= 52 && stage.y - header.y <= 54 && stage.width > width * .75);
+    const workspace = await page.locator('#workspace').boundingBox();
+    assert(header.height <= 65 && stage.y - header.y - header.height < 18);
+    assert(stage.width >= workspace.width * .80 && stage.width <= workspace.width * .82);
+    assert.equal(await nav.getByRole('button').count(), 5);
+    assert.equal(await page.locator('[data-case]:visible').count(), 0);
     await shot('01-station');
+    await examples.click();
+    assert.equal(await page.locator('#examples-dialog [data-case]:visible').count(), 6);
+    assert.match(await page.locator('#examples-dialog').innerText(), /Simulated disruptions[\s\S]*Recorded MBTA incidents[\s\S]*South Station · Nov 28 · #926/);
+    await shot('00-examples');
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Pan', exact: true }).click();
     const beforePan = await pinPosition();
@@ -104,7 +120,8 @@ try {
     assert(await aside.isHidden());
     assert(await page.locator('#compare-view').isHidden());
     assert.match(await page.locator('#options-view').innerText(), /Station reroute[\s\S]*16m 44s[\s\S]*Total from original departure[\s\S]*Elapsed before closure[\s\S]*4m 49s[\s\S]*Remaining from landing[\s\S]*11m 55s[\s\S]*Remaining walk[\s\S]*10m 25s[\s\S]*Remaining lifts/);
-    assert(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight && document.querySelector('#analysis-workspace').scrollHeight === document.querySelector('#analysis-workspace').clientHeight));
+    assert(await page.locator('#analysis-workspace').evaluate(pane => pane.scrollHeight === pane.clientHeight));
+    if (height === 768) assert(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight));
     const analysis = await page.locator('#analysis-workspace').boundingBox();
     assert(analysis.width > width * .91);
     await shot('03-recovery', true);
@@ -113,7 +130,8 @@ try {
     await page.getByRole('button', { name: 'Show 3D', exact: true }).click();
     assert(await page.locator('#scene-stage').getAttribute('data-selected-leg'));
     const dock = await page.locator('#compare-view').boundingBox();
-    assert(dock.width < width * .29);
+    assert(dock.width > width * .64);
+    assert.equal(await page.locator('#route-preview-slot #compare-view').count(), 1);
     await page.getByRole('button', { name: 'Focus selection' }).click();
     await page.locator('[data-step="1"]').click();
     assert.equal(await activeTab(), 'Recovery');
@@ -149,20 +167,20 @@ try {
     assert.equal(await activeTab(), 'Risk analysis');
     await shot('05-risk');
     const journey = await page.locator('#journey').innerText();
-    await page.getByRole('button', { name: 'Configure', exact: true }).click();
-    await shot('06-configure');
+    await page.getByRole('button', { name: 'Edit journey', exact: true }).click();
+    await shot('06-journey');
     await page.getByRole('button', { name: 'Swap origin and destination' }).click();
     assert.equal(await page.locator('#journey').innerText(), journey);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.getByRole('button', { name: 'Configure', exact: true }).click();
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
     await page.locator('#budget').selectOption('120');
-    await page.getByRole('button', { name: 'Apply changes' }).click();
+    await page.getByRole('button', { name: 'Apply preferences' }).click();
     await ready();
     assert.equal(await activeTab(), 'Risk analysis');
     assert.equal(await page.locator('#journey').innerText(), journey);
     assert.equal(await page.locator('.frontier-point[data-risk="1"]').getAttribute('aria-pressed'), 'true');
 
-    await page.getByRole('button', { name: 'Find station', exact: true }).click();
+    await page.locator('#station-picker').click();
     const search = page.getByRole('combobox', { name: 'Search stations and access points' });
     assert(await search.evaluate(input => input === document.activeElement));
     assert(await page.getByRole('group', { name: 'Suggested stations' }).isVisible());
@@ -188,8 +206,8 @@ try {
     await page.getByRole('button', { name: 'Hide 3D', exact: true }).click();
     await go('Recovery');
     await page.locator('[data-option="1"]').click();
-    assert.match(await page.locator('[data-option="1"]').innerText(), /Mapped portion only[\s\S]*Street connection time unknown/);
-    assert.doesNotMatch(await page.locator('[data-option="1"]').innerText(), /Total from original departure/);
+    assert.match(await page.locator('.selected-recovery').innerText(), /Mapped portion only[\s\S]*Street connection time unknown/);
+    assert.doesNotMatch(await page.locator('.selected-recovery').innerText(), /Total from original departure/);
     await shot('09-aquarium-recovery', true);
     await go('Evidence');
     assert.match(await page.locator('.evidence-context').innerText(), /Recovery · Alternate entrance[\s\S]*Waterfront and New England Aquarium/);
@@ -205,7 +223,7 @@ try {
     assert.equal(await activeTab(), 'Evidence');
     await shot('11-aquarium-evidence');
 
-    await page.getByRole('button', { name: 'Find station', exact: true }).click();
+    await page.locator('#station-picker').click();
     await search.fill('State St');
     await page.getByText(/^\d+ matches?$/).waitFor();
     const entrance = page.getByRole('option', { name: /State St \(South\) Aquarium Start here/ });
@@ -218,7 +236,7 @@ try {
     await search.press('Enter');
     await ready();
     assert.equal(await activeTab(), 'Evidence');
-    assert.match(await page.locator('#journey').innerText(), /^State St \(South\)/);
+    assert.match(await page.locator('#journey-from').innerText(), /^State St \(South\)/);
 
     const currentTab = await activeTab();
     await choose(4);
@@ -272,9 +290,9 @@ try {
     await ready();
     assert.equal(await page.locator('#station-title').innerText(), 'Government Center');
     assert.equal(await activeTab(), 'Impact');
-    await page.getByRole('button', { name: 'Configure', exact: true }).click();
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
     assert.equal(await page.locator('#budget').inputValue(), '120');
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.keyboard.press('Escape');
 
     await choose(0);
     assert.equal(await activeTab(), 'Impact');
@@ -283,7 +301,14 @@ try {
       await page.locator('[data-impact-lift="926"]').click();
       assert(await page.locator('.connectivity-matrix td.matrix-restored').count() > 0);
       assert(await page.locator('.connectivity-matrix').evaluate(table => table.querySelectorAll('thead th').length > 2));
-      await shot('14-archived-matrix', true);
+      assert.match(await page.locator('#outage-value').innerText(), /Archived notice · #926 · Nov 28/);
+      assert(await page.getByRole('heading', { name: 'All directed endpoint pairs' }).isVisible());
+      await shot('14-archived-matrix');
+      await page.getByRole('button', { name: 'Platform → Exit', exact: true }).click();
+      assert.equal(await page.locator('.connectivity-matrix thead th').first().innerText(), 'Platform');
+      assert(await page.locator('.connectivity-matrix td.matrix-restored').count() > 0);
+      await shot('15-exit-matrix');
+      await page.getByRole('button', { name: 'Entrance → Platform', exact: true }).click();
       await choose(0);
     }
     await go('Recovery');
@@ -316,10 +341,28 @@ try {
     assert(await page.locator('#chart').isVisible());
     await page.getByRole('button', { name: '3D station', exact: true }).click();
     assert.equal(await page.locator('#floor-focus').inputValue(), '0');
+    if (width === 1366) {
+      await go('Impact');
+      await choose(2);
+      await page.locator('#open-outage').click();
+      await shot('16-outage');
+      await page.getByRole('button', { name: 'Reset closures' }).click();
+      await page.getByRole('button', { name: 'Apply outage' }).click();
+      await ready();
+      assert.equal(await activeTab(), 'Impact');
+      assert.equal(await page.locator('#outage-value').innerText(), 'No outages applied');
+      const from = await page.locator('#journey-from').innerText();
+      await page.getByRole('button', { name: 'Edit journey' }).click();
+      await page.getByRole('button', { name: 'Swap origin and destination' }).click();
+      await page.getByRole('button', { name: 'Apply journey' }).click();
+      await ready();
+      assert.equal(await activeTab(), 'Impact');
+      assert.equal(await page.locator('#journey-to').innerText(), from);
+    }
     await page.close();
   }
   assert.deepEqual(failures, []);
-  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, rapid selection and settings.');
+  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection.');
 } finally {
   await browser.close();
 }

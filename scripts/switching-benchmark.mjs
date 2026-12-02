@@ -42,7 +42,7 @@ try {
     }
   });
   await page.goto(url);
-  await page.locator('#case-guide:visible').waitFor();
+  await page.locator('#cases [data-case="0"]').waitFor({ state: 'attached' });
   await page.locator('#workspace[aria-busy="false"]').waitFor();
   await page.locator('#analysis-nav [data-view="impact"]').click();
 
@@ -93,7 +93,7 @@ try {
       click(last);
       const start = trace.clicks.at(-1).at;
       burst.push(await settle(last, start));
-      burstSamples.push({ finalCase: caseButton(last).getAttribute('aria-label'), ms: burst.at(-1) });
+      burstSamples.push({ finalCase: caseButton(last).querySelector('strong').textContent, ms: burst.at(-1) });
       if (!verifyTab()) throw new Error('A rapid case change altered the selected tab');
     }
 

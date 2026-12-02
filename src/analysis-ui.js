@@ -65,9 +65,15 @@ export function relationRows(links, pointName, liftText, { selectable = false, s
   </div>`).join('')}</div>`;
 }
 
-export function connectivityMatrix(connectivity, lift, pointName, liftText) {
-  if (!connectivity || !lift?.connectivity) return '';
-  const { entrances, platforms, current } = connectivity;
+export function connectivityMatrix(connectivity, lift, direction, pointName, liftText, scopeSummary) {
+  const heading = '<h3 id="connectivity-title">Station connectivity</h3>';
+  if (!connectivity) return `<section class="connectivity-section">${heading}<p>This station needs mapped entrances and platforms for a connectivity matrix.</p>${scopeSummary}</section>`;
+
+  const toExit = direction === 'toExit';
+  const origins = toExit ? connectivity.platforms : connectivity.entrances;
+  const destinations = toExit ? connectivity.entrances : connectivity.platforms;
+  const current = connectivity.current[direction];
+  const changed = lift?.connectivity[direction] || current;
   const states = {
     connected: { symbol: '✓', label: 'Connected' },
     lost: { symbol: '×', label: 'Lost if closed' },
@@ -76,26 +82,35 @@ export function connectivityMatrix(connectivity, lift, pointName, liftText) {
   };
   const state = (row, column) => {
     const before = current[row][column] === '1';
-    const after = lift.connectivity[row][column] === '1';
+    const after = changed[row][column] === '1';
     if (before) return after ? 'connected' : 'lost';
     return after ? 'restored' : 'unavailable';
   };
   return `<section class="connectivity-section" aria-labelledby="connectivity-title">
-    <div class="analysis-subhead"><h3 id="connectivity-title">Station connectivity</h3></div>
-    <p>Entrance → platform · If ${html(liftText(lift.id))} ${lift.closed ? 'reopens' : 'closes'}</p>
-    <div class="connectivity-scroll" tabindex="0" role="region" aria-label="Entrance to platform matrix">
+    <div class="matrix-head">${heading}
+      <div class="matrix-directions" role="group" aria-label="Travel direction">
+        <button type="button" data-matrix-direction="toPlatform" aria-pressed="${!toExit}">Entrance → Platform</button>
+        <button type="button" data-matrix-direction="toExit" aria-pressed="${toExit}">Platform → Exit</button>
+      </div>
+    </div>
+    <p>${lift ? `If ${html(liftText(lift.id))} ${lift.closed ? 'reopens' : 'closes'}` : 'Under current conditions'}</p>
+    ${scopeSummary}
+    <div class="matrix-key">
+      <ul class="matrix-legend">${Object.entries(states).map(([key, status]) => `<li><span class="matrix-${key}" aria-hidden="true">${status.symbol}</span>${status.label}</li>`).join('')}</ul>
+      <span id="matrix-overflow" hidden>Scroll to see all ${destinations.length} ${toExit ? 'exits' : 'platforms'}</span>
+    </div>
+    <div class="connectivity-scroll" data-direction="${direction}" tabindex="0" role="region" aria-label="${toExit ? 'Platform to exit matrix' : 'Entrance to platform matrix'}">
       <table class="connectivity-matrix">
-        <thead><tr><th scope="col">Entrance</th>${platforms.map(id => `<th scope="col">${html(pointName(id))}</th>`).join('')}</tr></thead>
-        <tbody>${entrances.map((entrance, row) => `<tr><th scope="row">${html(pointName(entrance))}</th>
-          ${platforms.map((platform, column) => {
+        <thead><tr><th scope="col">${toExit ? 'Platform' : 'Entrance'}</th>${destinations.map(id => `<th scope="col">${html(pointName(id))}</th>`).join('')}</tr></thead>
+        <tbody>${origins.map((origin, row) => `<tr><th scope="row">${html(pointName(origin))}</th>
+          ${destinations.map((destination, column) => {
             const key = state(row, column);
             const status = states[key];
-            return `<td class="matrix-${key}" title="${html(`${pointName(entrance)} → ${pointName(platform)} · ${status.label}`)}">
+            return `<td class="matrix-${key}" title="${html(`${pointName(origin)} → ${pointName(destination)} · ${status.label}`)}">
               <span aria-hidden="true">${status.symbol}</span><span class="sr-only">${status.label}</span></td>`;
           }).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
-    <ul class="matrix-legend">${Object.entries(states).map(([key, status]) => `<li><span class="matrix-${key}" aria-hidden="true">${status.symbol}</span>${status.label}</li>`).join('')}</ul>
   </section>`;
 }
 

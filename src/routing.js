@@ -53,9 +53,14 @@ export function stationImpact(station, { includeConnectivity = false } = {}) {
   const now = reachable(active);
   const entrances = choices.filter(point => point.kind === 'Entrance').map(point => point.id);
   const platforms = choices.filter(point => point.kind === 'Platform').map(point => point.id);
-  const matrix = pairs => entrances.map(from => platforms.map(to => Number(pairs.has(JSON.stringify([from, to])))).join(''));
+  const matrix = (pairs, from, to) => from.map(origin =>
+    to.map(destination => Number(pairs.has(JSON.stringify([origin, destination])))).join(''));
+  const matrices = pairs => ({
+    toPlatform: matrix(pairs, entrances, platforms),
+    toExit: matrix(pairs, platforms, entrances)
+  });
   const connectivity = includeConnectivity && entrances.length && platforms.length
-    ? { entrances, platforms, current: matrix(now) } : null;
+    ? { entrances, platforms, current: matrices(now) } : null;
   return {
     baseline: all.size, available: now.size, loss: difference(all, now), ...(connectivity ? { connectivity } : {}),
     lifts: station.lifts.map(lift => {
@@ -63,7 +68,7 @@ export function stationImpact(station, { includeConnectivity = false } = {}) {
       const changed = closed ? reachable(station.edges.filter(edge => !edge.closed || edge.facility === lift.id))
         : reachable(active.filter(edge => edge.facility !== lift.id));
       return { id: lift.id, closed, impact: closed ? difference(changed, now) : difference(now, changed),
-        ...(connectivity ? { connectivity: matrix(changed) } : {}) };
+        ...(connectivity ? { connectivity: matrices(changed) } : {}) };
     })
   };
 }

@@ -43,7 +43,11 @@ test('one archived notice removes every directed leg attached to that lift', () 
   const { closed } = archivedScenario(query, fixture.id, 'notice');
   const covered = getStation(query, fixture.id, closed);
   assert.deepEqual(covered.edges.filter(e => e.closed).map(e => e.id), ['landing-platform', 'platform-landing']);
-  assert.equal(stationImpact(covered).loss.count, 1);
+  const impact = stationImpact(covered, { includeConnectivity: true });
+  assert.equal(impact.loss.count, 1);
+  assert.deepEqual(impact.connectivity.entrances, ['Other exit', 'Street']);
+  assert.deepEqual(impact.connectivity.current, { toPlatform: ['0', '1'], toExit: ['10'] });
+  assert.deepEqual(impact.lifts[0].connectivity, { toPlatform: ['0', '1'], toExit: ['11'] });
   const restored = analyze(covered, 'Platform', 'Street');
   assert.equal(restored.fastest, null);
   assert.deepEqual(restored.restoration.facilities, ['L']);

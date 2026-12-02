@@ -2,6 +2,7 @@ import '@fontsource-variable/manrope';
 import './style.css';
 import './spatial.css';
 import './analysis.css';
+import './workbench.css';
 import { dependenceCypher, topologyCypher } from './graph.js';
 import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT } from './routing.js';
@@ -21,21 +22,25 @@ const icons = {
   external: '<path d="M13 5h6v6m0-6-8 8m5 0v6H5V8h6"/>',
   expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
   link: '<path d="m10 13 4-4m-2-2 1.5-1.5a3.5 3.5 0 0 1 5 5L17 12m-5 5-1.5 1.5a3.5 3.5 0 0 1-5-5L7 12"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  layers: '<path d="m3 11 9-5 9 5-9 5-9-5zm0 4 9 5 9-5"/>',
+  examples: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16m-9 0v11"/>',
+  database: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>'
 };
 const icon = name => `<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 
 const exampleRoutes = [
-  { label: 'South Station', station: 'place-sstat', from: 'door-sstat-bus', to: 'NEC-2287-04', closed: [], failure: 'sstat-1850', highlight: 'frontier' },
-  { label: 'Downtown Crossing', station: 'place-dwnxg', from: '70078', to: '70021', closed: ['999'], highlight: 'options' },
-  { label: 'Government Center', station: 'place-gover', from: 'door-gover-main', to: '70040', closed: ['720', '721'], highlight: 'impact' },
-  { label: 'Nov 28 MBTA notice', short: 'Nov 28 notice', station: 'place-sstat', from: 'door-sstat-outmainelev', to: 'NEC-2287-04',
-    notice: '1047953-926-1795898822-1795903861', inspect: '926', highlight: 'impact' },
-  { label: 'Revere Beach rail detour', short: 'Revere Beach', station: 'place-rbmnl', from: '70058', to: ANY_EXIT,
-    notice: '1047077', highlight: 'options' },
-  { label: 'Copley data conflict', short: 'Copley conflict', station: 'place-coecl', from: '70155', to: ANY_EXIT,
-    notice: '1047601', highlight: 'evidence' }
+  { label: 'Surprise elevator failure', detail: 'South Station · #754', station: 'place-sstat', from: 'door-sstat-bus',
+    to: 'NEC-2287-04', closed: [], failure: 'sstat-1850' },
+  { label: 'Station reroute', detail: 'Downtown Crossing · #999', station: 'place-dwnxg', from: '70078', to: '70021', closed: ['999'] },
+  { label: 'Multiple elevator closures', detail: 'Government Center · #720 / #721', station: 'place-gover', from: 'door-gover-main',
+    to: '70040', closed: ['720', '721'] },
+  { label: 'Historical elevator outage', detail: 'South Station · Nov 28 · #926', station: 'place-sstat', from: 'door-sstat-outmainelev',
+    to: 'NEC-2287-04', notice: '1047953-926-1795898822-1795903861' },
+  { label: 'Rail turnback recovery', detail: 'Revere Beach · #885', station: 'place-rbmnl', from: '70058', to: ANY_EXIT, notice: '1047077' },
+  { label: 'Conflicting accessibility records', detail: 'Copley · #977 closure · #976 disputed', station: 'place-coecl', from: '70155', to: ANY_EXIT, notice: '1047601' }
 ];
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -97,6 +102,7 @@ let evidenceSource = 'planned';
 let directionEdge = '';
 let dependencyEdges = new Map();
 let impactLiftId = '';
+let matrixDirection = 'toPlatform';
 let previewLifts = new Map();
 let analysisScroll = new Map();
 let analysisDisclosures = new Map();
@@ -137,7 +143,7 @@ function reportError(error) {
   setNotice(error.message, 'error');
 }
 function reportDataError(error) {
-  if (!$('controls-dialog').open) { reportError(error); return; }
+  if (!$('data-dialog').open) { reportError(error); return; }
   $('data-error').textContent = error.message;
   $('data-error').hidden = false;
 }
@@ -161,12 +167,41 @@ function engineStatus(text) {
 }
 
 function cases() {
-  const nav = $('cases');
-  nav.hidden = !sample;
+  $('open-examples').hidden = $('open-examples').disabled = !sample;
   if (!sample) return;
-  if (!nav.childElementCount) nav.innerHTML = exampleRoutes.map((item, index) =>
-    `<button class="case" type="button" data-case="${index}" aria-label="${item.label}">${item.short || item.label}</button>`).join('');
-  for (const button of nav.children) button.setAttribute('aria-pressed', String(Number(button.dataset.case) === selectedCase));
+  const panel = $('cases');
+  if (!panel.childElementCount) {
+    const group = (title, first, last) => `<section><h3>${title}</h3>
+      ${exampleRoutes.slice(first, last).map((item, offset) => `<button class="case" type="button" data-case="${first + offset}">
+        <span><strong>${html(item.label)}</strong><small>${html(item.detail)}</small></span><span class="case-arrow">${icon('arrow')}</span>
+      </button>`).join('')}</section>`;
+    panel.innerHTML = group('Simulated disruptions', 0, 3) + group('Recorded MBTA incidents', 3, 6);
+  }
+  for (const button of panel.querySelectorAll('[data-case]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.case) === selectedCase));
+  }
+}
+
+function showJourneyContext() {
+  const { from, to } = getSelection();
+  $('journey-from').textContent = station && from ? pointName(from) : '—';
+  $('journey-to').textContent = station && to ? pointName(to) : '—';
+  const control = $('open-outage');
+  control.dataset.source = archivedNotice ? 'archived' : statusSnapshot ? 'imported' :
+    activeFailure || closed.size ? 'simulated' : 'none';
+  const ids = [...closed].map(id => liftMap.get(id)?.inferred ? compactLift(liftMap.get(id)) : '#' + id);
+  const failure = activeFailure && (liftMap.get(activeFailure.facility)?.inferred
+    ? compactLift(liftMap.get(activeFailure.facility)) : '#' + activeFailure.facility);
+  const asOf = statusSnapshot && ` · ${noticeDate(statusSnapshot.at)} ET`;
+  $('outage-value').textContent = archivedNotice ? `Archived notice · #${archivedNotice.lift} · ${archiveDay.format(archivedNotice.start * 1000)}` :
+    statusSnapshot ? `Imported alerts · ${closed.size} closed${asOf}` :
+      failure ? `Surprise failure · ${failure}${closed.size ? ` · ${closed.size} already closed` : ''}` :
+        ids.length ? `Simulated · ${ids.length > 2 ? ids.length + ' lifts closed' : ids.join(' / ') + ' closed'}` :
+          station ? 'No outages applied' : '—';
+}
+
+function setJourneyControls(disabled) {
+  for (const id of ['open-journey', 'open-outage', 'open-data']) $(id).disabled = disabled;
 }
 
 function setupSource(payload, isSample) {
@@ -216,7 +251,7 @@ function showLifts() {
     Number(closures.has(b.id)) - Number(closures.has(a.id)) || Number(fastest.has(b.id)) - Number(fastest.has(a.id)));
   const visible = expandedLifts ? sorted : sorted.slice(0, Math.max(3, closures.size));
   const remaining = sorted.length - visible.length;
-  $('equipment-meta').firstElementChild.textContent = `${sorted.length} mapped ${sorted.length === 1 ? 'elevator' : 'elevators'}`;
+  $('equipment-meta').firstElementChild.textContent = 'Close elevators before departure';
   $('reset').disabled = closures.size === 0;
   const scroll = $('lifts').scrollTop;
   const focused = document.activeElement?.dataset?.lift;
@@ -229,13 +264,14 @@ function showLifts() {
     else if (impact?.delta > 0) hint = `${positiveTime(impact.delta)} if closed before departure`;
     else if (fastest.has(lift.id)) hint = 'On the fastest route';
     return `<label class="lift-row" title="${html(lift.detail)}"><span class="lift-text"><b>${html(lift.inferred ? 'PAIR' : '#' + lift.id)}</b><strong>${html(compactLift(lift))}</strong>${hint ? `<small class="impact">${html(hint)}</small>` : ''}</span><input class="toggle" type="checkbox" role="switch" data-lift="${html(lift.id)}" aria-label="Close ${html(liftText(lift.id))}" ${closures.has(lift.id) ? 'checked' : ''}></label>`;
-  }).join('') + (remaining || expandedLifts ? `<button type="button" class="text-button expand-lifts" id="expand-lifts" aria-expanded="${expandedLifts}">${expandedLifts ? 'Show fewer elevators' : `Show ${remaining} more elevators`}</button>` : '')
+  }).join('') + (remaining || expandedLifts ? `<button type="button" class="text-button expand-lifts" id="expand-lifts" aria-expanded="${expandedLifts}">${expandedLifts ? 'Show fewer elevators' : `Show ${remaining} more ${remaining === 1 ? 'elevator' : 'elevators'}`}</button>` : '')
     : '<p class="empty">This station has no mapped elevators.</p>';
   $('lifts').scrollTop = scroll;
   if (focused) [...$('lifts').querySelectorAll('input')].find(node => node.dataset.lift === focused)?.focus({ preventScroll: true });
 }
 
 const formatDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const archiveDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
 function noticeDate(timestamp) { return formatDate.format(new Date(timestamp * 1000)); }
 function showArchive() {
   $('outage-mode').querySelector('[value=archived]').disabled = !station.alerts.length;
@@ -301,7 +337,7 @@ function showLoading(message) {
   loader.hidden = !message;
   loader.textContent = message || '';
   document.querySelector('.scene-body').inert = !!message;
-  document.querySelector('.station-heading-actions').inert = !!message;
+  $('toggle-preview').inert = !!message;
 }
 
 async function selectStation(id, preferred = {}, key = `station:${id}`) {
@@ -340,14 +376,15 @@ async function selectStation(id, preferred = {}, key = `station:${id}`) {
   $('expand-floors').setAttribute('aria-pressed', String(exploded));
   const name = stations.find(item => item.id === id)?.name || 'Station';
   $('station-title').textContent = name;
-  $('journey').textContent = 'Loading pathways…';
-  $('journey').title = '';
+  $('journey-from').textContent = 'Loading pathways…';
+  $('journey-to').textContent = '—';
+  $('outage-value').textContent = 'Loading…';
+  $('open-outage').dataset.source = 'none';
   $('summary').innerHTML = '<p>Loading journey outcome…</p>';
   $('pan-camera').disabled = $('reset-camera').disabled = true;
   $('toggle-preview').disabled = true;
-  $('case-guide').hidden = true;
   $('workspace').setAttribute('aria-busy', 'true');
-  $('run').disabled = $('open-controls').disabled = true;
+  setJourneyControls(true);
   $('share').disabled = $('report').disabled = true;
   $('lifts').inert = true;
   showLoading(`Loading ${name}…`);
@@ -391,7 +428,10 @@ async function selectStation(id, preferred = {}, key = `station:${id}`) {
     if (version !== stationVersion) return;
     station = result = activeFailure = null;
     $('workspace').setAttribute('aria-busy', 'false');
-    $('journey').textContent = 'Station pathways unavailable';
+    $('journey-from').textContent = 'Pathways unavailable';
+    $('journey-to').textContent = '—';
+    $('outage-value').textContent = '—';
+    $('open-data').disabled = !source;
     showLoading('Station pathways could not be loaded. Choose a station to retry.');
     reportError(error);
   } finally {
@@ -440,7 +480,7 @@ async function refreshPlan(failure = '', previous = planPresentation(), railSele
   stopRailTrace();
   $('workspace').setAttribute('aria-busy', 'true');
   if (!initialLoad) showLoading('Updating journey…');
-  $('run').disabled = $('open-controls').disabled = true;
+  setJourneyControls(true);
   const request = { id: station.id, from, to, budget, pace, closed: [...closed], entry: archivedNotice?.entry, failure, includeConnectivity: true };
   try {
     const next = await workerCall('plan', request, [], signal);
@@ -455,7 +495,7 @@ async function refreshPlan(failure = '', previous = planPresentation(), railSele
       replayState = replayPhase && replayPhase !== 'complete' ? 'paused' : '';
     } else stopReplay();
     restorePlanPresentation(previous);
-    $('journey').title = $('journey').textContent = `${pointName(from)} → ${pointName(to)}`;
+    showJourneyContext();
     $('share').disabled = !sample || !!statusSnapshot;
     $('report').disabled = false;
     showLoading('');
@@ -500,7 +540,7 @@ async function refreshPlan(failure = '', previous = planPresentation(), railSele
     reportError(error);
   } finally {
     if (version === planVersion) {
-      $('run').disabled = $('open-controls').disabled = false;
+      setJourneyControls(!station);
       $('workspace').setAttribute('aria-busy', 'false');
     }
   }
@@ -535,7 +575,7 @@ function showSummary() {
       <span aria-hidden="true">${replayState === 'playing' ? 'Ⅱ' : '▶'}</span> ${label}</button>`;
   } else if (route?.rides) {
     content = `<h2><strong>${timeText(route.seconds)}</strong><span>to ${pointMap.get(route.end)?.kind === 'Platform' ? 'the platform' : 'a mapped exit'}</span></h2><p class="summary-copy">${route.rides} scheduled ${route.rides === 1 ? 'ride' : 'rides'} · Arrival ${serviceClock(route.arrival)} ET</p>`;
-    if (exampleRoutes[selectedCase]?.highlight !== 'options') action = '<button type="button" class="summary-action" data-view="options">View rail recovery</button>';
+    action = '<button type="button" class="summary-action" data-view="options">View rail recovery</button>';
   } else if (result?.fastest) {
     const incident = worstIncident();
     content = `<h2><strong>${timeText(result.fastest.seconds)}</strong><span>mapped transfer</span></h2>
@@ -577,65 +617,93 @@ function walkingTime(route) {
     .reduce((seconds, edge) => seconds + (edge.seconds ?? edge.end - edge.start), 0);
 }
 
-function optionLifts(option, compact) {
-  const { requiredLifts } = option;
-  if (!requiredLifts.length) return 'None';
-  if (!compact) return requiredLifts.map(id => liftMap.get(id)?.inferred ? compactLift(liftMap.get(id)) : '#' + id).join(', ');
-  const known = requiredLifts.filter(id => !liftMap.get(id)?.inferred).map(id => '#' + id);
-  const inferred = requiredLifts.length - known.length;
-  return [...known, ...(inferred ? [`${inferred} without IDs`] : [])].join(', ');
+function optionLifts({ requiredLifts }) {
+  return requiredLifts.map(id => liftMap.get(id)?.inferred ? compactLift(liftMap.get(id)) : '#' + id).join(', ') || 'None';
 }
 
-function analysisEmpty(title, message, action = 'Configure') {
+function analysisEmpty(title, message, action = 'Edit journey') {
   return `<section class="analysis-empty"><h3>${title}</h3><p>${message}</p>
     <button type="button" class="button subtle" data-configure>${action}</button></section>`;
 }
 
+function recoveryOverview(option) {
+  const stops = [
+    { label: 'Start', name: pointName(option.from) },
+    ...option.route.edges.filter(edge => edge.facility).map(edge => ({
+      label: liftMap.get(edge.facility)?.inferred ? 'Elevator' : `Lift #${edge.facility}`,
+      name: compactLift(liftMap.get(edge.facility))
+    })),
+    { label: 'Arrive', name: pointName(option.to) }
+  ];
+  return `<ol class="route-overview" aria-label="Selected route overview">
+    ${stops.map(({ label, name }) => `<li><span>${html(label)}</span><strong>${html(name)}</strong></li>`).join('')}
+  </ol>`;
+}
+
 function showOptions() {
+  const panel = $('options-view');
   const recovery = result?.recovery;
   if (!recovery) {
-    $('options-view').innerHTML = '<header class="analysis-title"><h2>Recovery</h2></header>' +
-      analysisEmpty('No journey to recover', 'Choose an origin and destination to calculate routes.');
+    panel.innerHTML = analysisEmpty('No journey to recover', 'Choose an origin and destination to calculate routes.');
     return;
   }
   const options = recovery.options;
   const chosen = selectedRecovery();
+  const headline = option => timeText(option.conditional ? option.route.seconds : option.totalSeconds);
   const status = {
     pending: railStatus === 'error' ? 'The archived timetable could not be loaded.' : 'Checking the archived timetable…',
     no_scheduled_route: 'The archived timetable found no mapped recovery within two rides and 90 minutes.'
   }[recovery.railStatus];
-  $('options-view').innerHTML = `<header class="analysis-title"><h2>Recovery</h2>
-    <p>${recovery.incident ? 'From the failed elevator landing · ' : ''}${html(pointName(recovery.from))}</p></header>
-    ${options.length ? `<div class="option-grid" aria-label="Compare recovery options">${options.map((option, index) => `
-      <button type="button" class="option-card" data-option="${index}" aria-pressed="${index === recoveryIndex}">
-        <span class="option-name">${html(optionTitle(option))}</span>
-        <span class="option-duration"><b class="option-total">${timeText(option.conditional ? option.route.seconds : option.totalSeconds)}</b>
-          <small>${option.conditional ? 'Mapped portion only' : 'Total from original departure'}</small></span>
-        <span class="option-place">${html(pointName(option.kind === 'entrance' ? option.from : option.to))}</span>
-        <span class="option-facts">
-          ${recovery.incident ? `<span>Elapsed before closure</span><b>${timeText(recovery.incident.prefix)}</b>` : ''}
-          ${recovery.incident && !option.conditional ? `<span>Remaining from landing</span><b>${timeText(option.route.seconds)}</b>` : ''}
-          <span>${recovery.incident && !option.conditional ? 'Remaining walk' : 'Mapped walk'}</span><b>${timeText(walkingTime(option.route))}</b>
-          <span>${recovery.incident && !option.conditional ? 'Remaining lifts' : 'Mapped lifts'}</span><b title="${html(option.requiredLifts.map(liftText).join(' · '))}">${html(optionLifts(option, options.length > 1))}</b>
-          <span>Transfers on this segment</span><b>${Math.max(0, (option.route.rides || 0) - 1)}</b></span>
-        ${option.conditional ? '<small>Street connection time unknown</small>' : ''}
-      </button>`).join('')}</div>` : status && railStatus === 'loading' ? '' :
-      analysisEmpty('No mapped step-free recovery', 'Try changing the outage or the journey endpoints.', 'Edit journey')}
-    ${status ? `<p role="status">${status}</p>` : ''}
-    ${chosen?.conditional ? `<p class="route-scope">The mapped route ${chosen.kind === 'entrance'
-      ? 'starts at the alternate entrance' : 'ends at the alternate exit'}. Confirm the outdoor connection and allow extra time.</p>` : ''}
-    ${chosen && !chosen.route.rides ? `<div class="analysis-subhead"><h3>Directions</h3><span>${timeText(chosen.route.seconds)} mapped</span></div>
-      ${options.length > 1 && chosen.requiredLifts.length ? `<p>Required lifts on the mapped route · ${html(chosen.requiredLifts.map(liftText).join(' · '))}</p>` : ''}
-      ${directions(chosen.route, directionEdge, pointName, liftText)}` : ''}
-    ${chosen?.route.rides ? `<div id="rail-slot"></div><div class="analysis-subhead"><h3>Scheduled journey</h3><span>${html(railResult.date)}</span></div>
-      <dl class="analysis-stats rail-stats"><div><dt>Station pathways</dt><dd>${timeText(chosen.walkingSeconds)}</dd></div><div><dt>Waiting</dt><dd>${timeText(chosen.waitingSeconds)}</dd></div><div><dt>On trains</dt><dd>${timeText(chosen.ridingSeconds)}</dd></div></dl>
-      <ol class="rail-leg-list">${chosen.route.edges.map(edge => `<li><b>${html(edge.type === 'ride' ? `${edge.route} toward ${edge.headsign}` : edge.facility ? liftText(edge.facility) : 'Walkway')}</b>
-      <small>${html(edge.type === 'ride' ? edge.fromPoint.stationName : edge.fromPoint.name)} →
-      ${html(edge.type === 'ride' ? edge.toPoint.stationName : edge.toPoint.name)} · ${serviceClock(edge.start)}–${serviceClock(edge.end)} ET</small></li>`).join('')}</ol>` : ''}
-    ${recovery.assistance ? `<section class="assistance"><h3>Official assistance</h3>
-      ${recovery.notice?.guidance && !archivedNotice?.conflicts?.length ? `<p>${html(recovery.notice.guidance)}</p>` : ''}
-      <a href="${recovery.assistance.alerts}" target="_blank" rel="noopener">MBTA accessibility alerts</a>
-      <a href="${recovery.assistance.contact}" target="_blank" rel="noopener">MBTA customer support</a></section>` : ''}`;
+  const assistance = recovery.assistance ? `<section class="assistance"><h3>Official assistance</h3>
+    ${recovery.notice?.guidance && !archivedNotice?.conflicts?.length ? `<p>${html(recovery.notice.guidance)}</p>` : ''}
+    <a href="${recovery.assistance.alerts}" target="_blank" rel="noopener">MBTA accessibility alerts</a>
+    <a href="${recovery.assistance.contact}" target="_blank" rel="noopener">MBTA customer support</a></section>` : '';
+  if (!chosen) {
+    panel.innerHTML = status && railStatus === 'loading' ? `<p role="status">${status}</p>` :
+      analysisEmpty('No mapped step-free recovery', 'Try changing the outage or the journey endpoints.') + (status ? `<p role="status">${status}</p>` : '') + assistance;
+    return;
+  }
+
+  const fromLanding = recovery.incident && !chosen.conditional;
+  const candidates = options.length > 1 ? `<div class="recovery-options" aria-label="Compare recovery options">${options.map((option, index) => `
+    <button type="button" class="recovery-option" data-option="${index}" aria-pressed="${index === recoveryIndex}">
+      <strong>${html(optionTitle(option))}</strong><time>${headline(option)}</time>
+      <span>${html(pointName(option.kind === 'entrance' ? option.from : option.to))}</span>
+      ${option.conditional ? '<small>Mapped portion only</small>' : ''}
+    </button>`).join('')}</div>` : '';
+  panel.innerHTML = `<div class="recovery-workspace ${options.length === 1 ? 'single-recovery' : ''}">
+    <aside class="recovery-sidebar" aria-label="Recovery options and timing">
+      ${candidates ? '<h2>Recovery options</h2>' + candidates : ''}
+      <section class="selected-recovery" aria-label="Selected route times">
+        ${candidates ? '' : `<h2>${html(optionTitle(chosen))}</h2>`}
+        <strong class="option-total">${headline(chosen)}</strong>
+        <p>${chosen.conditional ? 'Mapped portion only' : 'Total from original departure'}</p>
+        <dl class="route-facts">
+          ${recovery.incident ? `<div><dt>Elapsed before closure</dt><dd>${timeText(recovery.incident.prefix)}</dd></div>` : ''}
+          ${fromLanding ? `<div><dt>Remaining from landing</dt><dd>${timeText(chosen.route.seconds)}</dd></div>` : ''}
+          <div><dt>${fromLanding ? 'Remaining walk' : 'Mapped walk'}</dt><dd>${timeText(walkingTime(chosen.route))}</dd></div>
+          <div><dt>${fromLanding ? 'Remaining lifts' : 'Mapped lifts'}</dt><dd title="${html(chosen.requiredLifts.map(liftText).join(' · '))}">${html(optionLifts(chosen))}</dd></div>
+          ${chosen.route.rides ? `<div><dt>Train transfers</dt><dd>${Math.max(0, chosen.route.rides - 1)}</dd></div>` : ''}
+        </dl>
+        ${chosen.conditional ? '<p class="route-scope">Street connection time unknown</p>' : ''}
+      </section>
+      ${status ? `<p role="status">${status}</p>` : ''}
+    </aside>
+    <section class="recovery-detail" aria-label="Selected route and directions">
+      ${chosen.conditional ? `<p class="route-scope">The mapped route ${chosen.kind === 'entrance'
+        ? 'starts at the alternate entrance' : 'ends at the alternate exit'}. Confirm the outdoor connection and allow extra time.</p>` : ''}
+      ${chosen.route.rides ? `<div id="rail-slot"></div><div class="analysis-subhead"><h3>Scheduled journey</h3><span>${html(railResult.date)}</span></div>
+        <dl class="analysis-stats rail-stats"><div><dt>Station pathways</dt><dd>${timeText(chosen.walkingSeconds)}</dd></div><div><dt>Waiting</dt><dd>${timeText(chosen.waitingSeconds)}</dd></div><div><dt>On trains</dt><dd>${timeText(chosen.ridingSeconds)}</dd></div></dl>
+        <ol class="rail-leg-list">${chosen.route.edges.map(edge => `<li><b>${html(edge.type === 'ride' ? `${edge.route} toward ${edge.headsign}` : edge.facility ? liftText(edge.facility) : 'Walkway')}</b>
+        <small>${html(edge.type === 'ride' ? edge.fromPoint.stationName : edge.fromPoint.name)} →
+        ${html(edge.type === 'ride' ? edge.toPoint.stationName : edge.toPoint.name)} · ${serviceClock(edge.start)}–${serviceClock(edge.end)} ET</small></li>`).join('')}</ol>` :
+        `<h2 class="analysis-title">${fromLanding ? 'Route from the failed landing' : 'Selected route'}</h2>
+        ${recoveryOverview(chosen)}<div id="route-preview-slot"></div>
+        <div class="analysis-subhead"><h3>Directions</h3><span>${timeText(chosen.route.seconds)} mapped</span></div>
+        ${directions(chosen.route, directionEdge, pointName, liftText)}`}
+      ${assistance}
+    </section>
+  </div>`;
 }
 
 function plannedRoute() { return result?.recommended || result?.fastest; }
@@ -648,8 +716,7 @@ function showFrontier() {
   const panel = $('frontier-view');
   const rows = result?.frontier || [];
   if (!rows.length) {
-    panel.innerHTML = '<header class="analysis-title"><h2>Risk analysis</h2></header>' +
-      analysisEmpty('No connected route', 'The current closures leave no mapped step-free route to compare.', 'Edit journey');
+    panel.innerHTML = analysisEmpty('No connected route', 'The current closures leave no mapped step-free route to compare.', 'Edit journey');
     return;
   }
   if (riskIndex < 0 || !rows[riskIndex]) riskIndex = preferredRisk(rows);
@@ -663,18 +730,18 @@ function showFrontier() {
   const applied = routeSignature(row) === routeSignature(plannedRoute());
   const lifts = [...new Set(row.edges.map(edge => edge.facility).filter(Boolean))];
   const saved = rows[0].worst == null || row.worst == null ? null : rows[0].worst - row.worst;
-  panel.innerHTML = `<header class="analysis-title"><h2>Risk analysis</h2><p>Worst-case time when one elevator fails on arrival</p></header>
+  panel.innerHTML = `<header class="analysis-title"><h2>Time and risk frontier</h2><p>Worst-case journey time when one elevator fails on arrival</p></header>
     <div class="risk-workspace ${rows.length === 1 ? 'single-risk' : ''}">
       ${rows.length > 1 ? `<div>${frontierChart(rows, riskIndex, label)}</div>` : ''}
       <section class="risk-selection" aria-label="Selected route">
-        <h3>${html(label(row))}</h3>
+        <h3>Selected route</h3><p class="risk-route-name">${html(label(row))}</p>
         <p class="risk-state" role="status">${applied ? 'In use for this journey' : 'Preview only'}</p>
         <dl class="analysis-stats">
-          <div><dt>Normal</dt><dd>${timeText(row.seconds)}</dd></div>
-          ${rows.length > 1 ? `<div><dt>Extra time</dt><dd>${positiveTime(row.extra)}</dd></div>` : ''}
-          <div><dt>Worst case</dt><dd>${row.worst == null ? 'No path' : timeText(row.worst)}</dd></div>
-          ${saved > 0 ? `<div><dt>Worst-case saving</dt><dd class="gain">${timeText(saved)}</dd></div>` :
+          ${rows.length > 1 ? `<div class="risk-key"><dt>Extra time in normal service</dt><dd>${positiveTime(row.extra)}</dd></div>` : ''}
+          ${saved > 0 ? `<div class="risk-key"><dt>Worst-case saving</dt><dd class="gain">${timeText(saved)}</dd></div>` :
             rows[0].worst == null && row.worst != null ? '<div><dt>Connectivity</dt><dd class="gain">Stays connected</dd></div>' : ''}
+          <div><dt>Normal journey</dt><dd>${timeText(row.seconds)}</dd></div>
+          <div><dt>Worst case</dt><dd>${row.worst == null ? 'No path' : timeText(row.worst)}</dd></div>
         </dl>
         ${row.worst == null ? '<p>A single elevator outage can disconnect this route.</p>' : ''}
         <h4>Required lifts</h4><p>${lifts.length ? html(lifts.map(liftText).join(' · ')) : 'None'}</p>
@@ -817,6 +884,8 @@ function impactLift() {
   const lifts = result?.stationImpact.lifts || [];
   return lifts.find(row => row.id === impactLiftId) || lifts.find(row => row.id === inspectedLift) ||
     lifts.find(row => row.id === activeFailure?.facility) ||
+    lifts.find(row => row.id === archivedNotice?.lift) ||
+    lifts.filter(row => row.closed).sort((a, b) => b.impact.count - a.impact.count)[0] ||
     lifts.reduce((top, row) => !top || row.impact.count > top.impact.count ? row : top, null);
 }
 
@@ -834,10 +903,14 @@ function showChart() {
   const toggle = $('toggle-preview');
   toggle.hidden = !canPreview;
   toggle.disabled = !canPreview;
-  toggle.textContent = preview ? 'Hide 3D' : 'Show 3D';
+  $('preview-label').textContent = preview ? 'Hide 3D' : 'Show 3D';
   toggle.setAttribute('aria-expanded', String(preview));
   $('scene-workspace').dataset.preview = String(preview);
-  $('compare-view').hidden = !onStation && !preview;
+  const compare = $('compare-view');
+  const slot = view === 'options' && $('route-preview-slot');
+  if (slot && preview) slot.append(compare);
+  else if (compare.parentElement.id === 'route-preview-slot') $('scene-workspace').querySelector('.scene-body').append(compare);
+  compare.hidden = !onStation && !preview;
   $('preview-tools').hidden = !preview;
   $('scene-toolbar').hidden = !onStation && !preview;
   $('expand-view').hidden = !onStation;
@@ -1005,47 +1078,65 @@ function showEvidence() {
   const citedLift = blocked && guidance?.split(/(?<=[.!?])\s+/).find(sentence =>
     sentence.toLowerCase().includes(`elevator ${blocked.facility}`.toLowerCase())
   );
-  $('evidence-view').innerHTML = `<header class="analysis-title"><h2>Graph evidence</h2>
-    <p>Relate · ${result?.activeEdges ?? 0} active directed pathways</p></header>
-    ${archivedNotice ? `<section class="evidence-archive">
-      <div class="source-pair">
-        <div><small>MBTA advisory · #${html(archivedNotice.id)}</small><h3>${blocked ? `Use elevator #${html(blocked.facility)}` : html(archivedNotice.title)}</h3>
-          <p>${html(citedLift || guidance || archivedNotice.basis)}</p>
-          <a href="${html(archiveSource.url)}" target="_blank" rel="noopener">MBTA LAMP archive</a></div>
-        <div><small>GTFS station record</small><h3>${blocked ? 'Step-free access denied' : conflicts.length ? 'Conflicting lift IDs' : 'Archived closures'}</h3>
-          ${blocked ? `<code>wheelchair_boarding = ${html(blocked.wheelchairBoarding)}</code><p>${html(blocked.blockedName)}</p>` :
-          `<p>${html([...closed].map(liftText).join(' · ') || 'No lift closure in this record.')}</p>`}
-          <p>${conflicts.length ? 'The affected directed pathways are excluded from routing.' : `${html(noticeDate(archivedNotice.start))}–${html(noticeDate(archivedNotice.end))} ET`}</p></div>
-      </div>
-      ${conflicts.length ? `<section class="excluded-graph"><h3>Excluded graph relationships</h3>
-        ${relationRows(conflictLinks, value => value, liftText)}</section>` : ''}
-    </section>` : ''}
-    ${blocked && guidance ? `<details class="analysis-extra"><summary>Full MBTA advisory</summary><p><b>${html(archivedNotice.title)}</b></p><p>${html(guidance)}</p></details>` : ''}
-    ${statusSnapshot ? `<h3>Imported MBTA records</h3><p>${html(noticeDate(statusSnapshot.at))} ET</p>
-      ${statusSnapshot.notices.length ? `<ul>${statusSnapshot.notices.map(notice => `<li><b>#${html(notice.lift)}</b> · ${html(notice.title)}</li>`).join('')}</ul>` : '<p>No matching closures in this file.</p>'}` : ''}
-    <section class="evidence-context" aria-label="Evidence subject">
-      ${route ? `<h3>${html(label)}</h3><p>${html(name(from))} → ${html(name(route.end))} · ${timeText(route.seconds)}</p>
-        <p>Route lift dependencies · ${routeLifts.length ? html(routeLifts.map(liftText).join(' · ')) : 'None'}</p>` : '<p>No mapped journey available for this scenario.</p>'}
-      ${route?.rides ? `<p>Scheduled rides · ${route.edges.filter(edge => edge.type === 'ride').map(edge =>
-        html(`${edge.fromPoint.stationName} → ${edge.toPoint.stationName} (${serviceClock(edge.start)} ET)`)).join(' · ')}</p>` : ''}
-      ${focused ? `<p>Inspected station equipment · ${html(liftText(focused))}</p>` : ''}
-    </section>
-    ${graph.length ? `<div class="analysis-subhead"><h3>${links.length ? 'Elevator and its pathways' : 'Pathways on the selected route'}</h3><span>Point → Leg → Point</span></div>
-      ${relationRows(graph.map((edge, index) => ({
-        ...edge, label: `Pathway ${index + 1}`
-      })), name, liftText, { selectable: !route?.rides || Boolean(links.length), selected: dependencyEdges.get('evidence') })}` : ''}
+  const evidenceTitle = conflicts.length ? 'Conflicting accessibility records' : 'Route and equipment evidence';
+  const sources = archivedNotice ? `<article class="evidence-source">
+      <small>MBTA advisory · #${html(archivedNotice.id)}</small>
+      <h3>${blocked ? `Use elevator #${html(blocked.facility)}` : html(archivedNotice.title)}</h3>
+      <p>${html(citedLift || guidance || archivedNotice.basis)}</p>
+      <a href="${html(archiveSource.url)}" target="_blank" rel="noopener">MBTA LAMP archive</a>
+    </article>
+    <article class="evidence-source ${conflicts.length ? 'source-disputed' : ''}">
+      <small>GTFS station record</small>
+      <h3>${blocked ? 'Entrance marked inaccessible' : conflicts.length ? 'Conflicting lift IDs' : 'Archived closures'}</h3>
+      ${blocked ? `<p>${html(blocked.blockedName)}</p><code>wheelchair_boarding = ${html(blocked.wheelchairBoarding)}</code>` :
+        `<p>${html([...closed].map(liftText).join(' · ') || 'No lift closure in this record.')}</p>`}
+      ${!conflicts.length ? `<p>${html(noticeDate(archivedNotice.start))}–${html(noticeDate(archivedNotice.end))} ET</p>` : ''}
+    </article>` : statusSnapshot ? `<article class="evidence-source"><small>Imported MBTA alerts</small><h3>${html(noticeDate(statusSnapshot.at))} ET</h3>
+      ${statusSnapshot.notices.length ? `<ul>${statusSnapshot.notices.map(notice => `<li><b>#${html(notice.lift)}</b> · ${html(notice.title)}</li>`).join('')}</ul>` : '<p>No matching closures in this file.</p>'}
+    </article>` : '';
+  const subject = `<section class="evidence-context" aria-label="Evidence subject">
+    ${route ? `<h3>${html(label)}</h3><p>${html(name(from))} → ${html(name(route.end))} · ${timeText(route.seconds)}</p>
+      <p>Route lift dependencies · ${routeLifts.length ? html(routeLifts.map(liftText).join(' · ')) : 'None'}</p>` : '<p>No mapped journey under these conditions.</p>'}
+    ${route?.rides ? `<p>Scheduled rides · ${route.edges.filter(edge => edge.type === 'ride').map(edge =>
+      html(`${edge.fromPoint.stationName} → ${edge.toPoint.stationName} (${serviceClock(edge.start)} ET)`)).join(' · ')}</p>` : ''}
+    ${focused ? `<p>Inspected elevator · ${html(liftText(focused))}</p>` : ''}
+  </section>`;
+  const routeGraph = graph.length ? `<section><div class="analysis-subhead"><h3>${links.length ? 'Elevator and its pathways' : 'Pathways on the selected route'}</h3>
+    <span>Point → Leg → Point</span></div>
+    ${relationRows(graph.map((edge, index) => ({
+      ...edge, label: `Pathway ${index + 1}`
+    })), name, liftText, { selectable: !route?.rides || Boolean(links.length), selected: dependencyEdges.get('evidence') })}</section>` : '';
+
+  $('evidence-view').innerHTML = `<header class="analysis-title"><h2>${evidenceTitle}</h2></header>
+    <div class="evidence-workspace">
+      <section class="evidence-sources" aria-label="Sources and analysis subject">
+        ${sources}
+        ${subject}
+        ${blocked && guidance ? `<details class="analysis-extra"><summary>Full MBTA advisory</summary><p><b>${html(archivedNotice.title)}</b></p><p>${html(guidance)}</p></details>` : ''}
+      </section>
+      <section class="evidence-relationships" aria-label="Graph relationships">
+        ${conflicts.length ? `<section class="excluded-graph"><h3>Excluded from routing</h3>
+          <p>The graph omits ${conflictLinks.length} directed ${conflictLinks.length === 1 ? 'pathway' : 'pathways'} tied to the conflicting record.</p>
+          ${relationRows(conflictLinks, value => value, liftText)}</section>` : ''}
+        ${routeGraph || (conflicts.length ? '' : '<p>No pathway relationships to display for the current selection.</p>')}
+      </section>
+    </div>
     <details class="analysis-extra"><summary>Developer evidence and pathway IDs</summary>
-      <p>${html(source?.version)}</p>
+      <p>${html(source?.version)} · ${result?.activeEdges ?? 0} active directed pathways</p>
       ${routeLinks.length ? `<ul>${routeLinks.map(edge => `<li><code>${html(edge.id)}</code> · ${html(name(edge.from))} → ${html(name(edge.to))}${edge.timingBasis ? ' · ' + html(edge.timingBasis) : ''}</li>`).join('')}</ul>` : ''}
       <pre>${html(topologyCypher.trim())}</pre><pre>${html(dependenceCypher.trim())}</pre>
     </details>`;
+
 }
 
 function showImpact() {
   const panel = $('impact-view');
+  const previousMatrix = panel.dataset.station === station?.id ? panel.querySelector('.connectivity-scroll') : null;
+  panel.dataset.station = station?.id || '';
+  const matrixOffset = previousMatrix?.dataset.direction === matrixDirection ? previousMatrix.scrollLeft : 0;
   const impact = result?.stationImpact;
   if (!impact) { panel.innerHTML = '<p>Choose a transfer to inspect station access.</p>'; return; }
-  const ranked = [...impact.lifts].sort((a, b) => b.impact.count - a.impact.count);
+  const ranked = [...impact.lifts].sort((a, b) => Number(b.closed) - Number(a.closed) || b.impact.count - a.impact.count);
   const focus = impactLift();
   const links = result.dependencies.filter(link => link.facility === focus?.id);
   const stats = focus?.impact;
@@ -1053,31 +1144,44 @@ function showImpact() {
     kind, endpoints: (stats?.endpoints || []).filter(id => pointMap.get(id)?.kind === kind)
   }));
   const attempt = result.fastest?.attempts.find(item => item.facility === focus?.id);
-  panel.innerHTML = `<header class="analysis-title"><h2>Station impact</h2></header>
-    <dl class="analysis-stats impact-stats">
-      <div><dt>Available connections</dt><dd>${impact.available} / ${impact.baseline}</dd></div>
-      <div><dt>Lost to current closures</dt><dd>${impact.loss.count}</dd></div>
-      ${focus ? `<div><dt>${focus.closed ? 'Restored if reopened' : 'Lost if selected lift closes'}</dt><dd>${stats.count}</dd></div>` : ''}
-    </dl>
-    <div class="impact-workspace">
-      <section>
-        ${focus ? `<div class="analysis-subhead"><h3>${html(liftText(focus.id))}</h3><span>${focus.closed ? 'Closed' : 'Available'}</span></div>
-          <p>${links.length} dependent pathways · ${stats.count} connections ${focus.closed ? 'restorable' : 'at risk'}</p>
-          ${relationRows(links, pointName, liftText, { selectable: true, selected: dependencyEdges.get('impact') })}
-          ${categorized.filter(item => item.endpoints.length).map(({ kind, endpoints }) => `<div class="endpoint-group"><b>${kind === 'Entrance' ? 'Affected entrances' : 'Affected platforms'}</b><p>${html(endpoints.map(pointName).join(' · '))}</p></div>`).join('')}
-          ${stats.examples.length ? `<h4>${focus.closed ? 'Connections restored by reopening' : 'Connections lost if closed'}</h4>
-            <ul class="affected-pairs">${stats.examples.map(pair => `<li>${html(pointName(pair.from))} → ${html(pointName(pair.to))}</li>`).join('')}</ul>
-            ${stats.count > stats.examples.length ? `<p>${stats.examples.length} of ${stats.count} changed connections shown</p>` : ''}` : ''}
-          ${attempt ? `<button type="button" class="button subtle lift-replay" data-view="compare" data-select-replay="${html(attempt.edge)}">Replay in Station</button>` : ''}
-        ` : '<p>No mapped elevators at this station.</p>'}
-      </section>
-      ${ranked.length ? `<section class="lift-ranking" aria-label="Elevators ranked by affected connections">
-        <h3>Elevators</h3><div class="lift-ranking-list">${ranked.map(row => `<button type="button" data-impact-lift="${html(row.id)}" aria-pressed="${row.id === focus?.id}">
-          <span>${html(liftText(row.id))}</span><b>${row.impact.count}</b><small>${row.closed ? 'Restorable' : 'At risk'}</small></button>`).join('')}</div>
-      </section>` : ''}
-    </div>
-    ${connectivityMatrix(impact.connectivity, focus, pointName, liftText)}`;
+  panel.innerHTML = `<div class="impact-workspace">
+    <section class="lift-ranking" aria-label="Elevators ranked by affected connections">
+      <h2>Elevators</h2>
+      ${ranked.length ? `<div class="lift-ranking-list">${ranked.map(row => `<button type="button" data-impact-lift="${html(row.id)}" aria-pressed="${row.id === focus?.id}">
+        <span>${html(liftText(row.id))}</span><b>${row.impact.count}</b><small>${row.closed ? 'Closed' : 'Available'}</small></button>`).join('')}</div>` :
+        '<p>No mapped elevators at this station.</p>'}
+    </section>
+    <section class="impact-detail" aria-label="Connectivity and equipment effects">
+      ${connectivityMatrix(impact.connectivity, focus, matrixDirection, pointName, liftText, `<div class="impact-wide-stats">
+        <h4>All directed endpoint pairs</h4>
+        <dl>
+          <div><dt>Available</dt><dd>${impact.available} / ${impact.baseline}</dd></div>
+          <div><dt>Lost to current closures</dt><dd>${impact.loss.count}</dd></div>
+          ${focus ? `<div><dt>${focus.closed ? 'Restored if reopened' : 'Lost if selected lift closes'}</dt><dd>${stats.count}</dd></div>` : ''}
+        </dl>
+      </div>`)}
+      ${focus ? `<details class="analysis-extra"><summary>Elevator pathways and affected endpoints</summary>
+        <p>${html(liftText(focus.id))} · ${links.length} dependent pathways</p>
+        ${relationRows(links, pointName, liftText, { selectable: true, selected: dependencyEdges.get('impact') })}
+        ${categorized.filter(item => item.endpoints.length).map(({ kind, endpoints }) => `<div class="endpoint-group"><b>${kind === 'Entrance' ? 'Affected entrances' : 'Affected platforms'}</b><p>${html(endpoints.map(pointName).join(' · '))}</p></div>`).join('')}
+        ${stats.examples.length ? `<h4>${focus.closed ? 'Connections restored by reopening' : 'Connections lost if closed'}</h4>
+          <ul class="affected-pairs">${stats.examples.map(pair => `<li>${html(pointName(pair.from))} → ${html(pointName(pair.to))}</li>`).join('')}</ul>
+          ${stats.count > stats.examples.length ? `<p>${stats.examples.length} of ${stats.count} changed connections shown</p>` : ''}` : ''}
+        ${attempt ? `<button type="button" class="button subtle lift-replay" data-view="compare" data-select-replay="${html(attempt.edge)}">Replay in Station</button>` : ''}
+      </details>` : ''}
+    </section>
+  </div>`;
+  const matrix = panel.querySelector('.connectivity-scroll');
+  if (matrix && matrixOffset) matrix.scrollLeft = matrixOffset;
 }
+
+function updateMatrixOverflow() {
+  const hint = $('matrix-overflow');
+  if (!hint) return;
+  const scroll = $('impact-view').querySelector('.connectivity-scroll');
+  hint.hidden = scroll.scrollWidth <= scroll.clientWidth;
+}
+new ResizeObserver(updateMatrixOverflow).observe($('impact-view'));
 
 const analysisViews = { options: showOptions, frontier: showFrontier, impact: showImpact, evidence: showEvidence };
 
@@ -1100,23 +1204,17 @@ function renderAnalysis() {
   const profile = $('scene-workspace');
   profile.dataset.workspace = view;
   for (const name of Object.keys(analysisViews)) $(name + '-view').hidden = name !== view;
-  const highlight = exampleRoutes[selectedCase]?.highlight;
-  const guide = $('case-guide');
-  guide.hidden = !result || !highlight || highlight === view;
-  if (!guide.hidden) {
-    const name = $('analysis-nav').querySelector(`[data-tab][data-view="${highlight}"]`).textContent;
-    guide.textContent = `Suggested · ${name} →`;
-    guide.dataset.view = highlight;
-    guide.title = `Suggested for this case · ${name}`;
-  }
-
   const rail = $('rail-view');
-  if (rail.parentElement.id === 'rail-slot') profile.querySelector('.scene-body').append(rail);
+  const compare = $('compare-view');
+  const body = profile.querySelector('.scene-body');
+  if (rail.parentElement !== body) body.append(rail);
+  if (compare.parentElement !== body) body.insertBefore(compare, rail);
   rail.hidden = true;
   if (!onStation) {
     const element = $(view + '-view');
     const opened = analysisDisclosures.get(view);
     analysisViews[view]();
+    if (view === 'impact') updateMatrixOverflow();
     for (const details of element.querySelectorAll('details')) {
       details.open = Boolean(opened?.has(details.querySelector('summary').textContent));
     }
@@ -1279,7 +1377,7 @@ function stopReplay() {
 }
 
 function playReplay(restart = false) {
-  if (!activeFailure || $('run').disabled) return;
+  if (!activeFailure || $('workspace').getAttribute('aria-busy') === 'true') return;
   if (replayState === 'playing' && !restart) {
     cancelAnimationFrame(replayFrame);
     replayState = 'paused';
@@ -1473,8 +1571,7 @@ function showHits(hits, query = '', preserveSelection = false) {
 function stationHits(query = '') {
   const term = query.toLowerCase();
   const matches = query ? stations.filter(item => item.name.toLowerCase().includes(term))
-    : sample ? [station?.id, ...exampleRoutes.map(item => item.station)].map(id => stations.find(item => item.id === id)).filter(Boolean)
-      : stations;
+    : [stations.find(item => item.id === station?.id), ...stations].filter(Boolean);
   return [...new Map(matches.map(item => [item.id, item])).values()].slice(0, 7)
     .map(item => ({ station: item.id, point: '', title: item.name }));
 }
@@ -1497,7 +1594,7 @@ $('find-dialog').onclose = () => {
 };
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey ||
-    $('controls-dialog').open || $('scene-dialog').open || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
+    document.querySelector('dialog[open]') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) return;
   event.preventDefault();
   openSearch();
 });
@@ -1543,97 +1640,109 @@ function updateOutageDraft() {
   const mode = $('outage-mode').value;
   $('archive-control').hidden = mode !== 'archived';
   $('simulated-controls').hidden = mode !== 'simulated';
+  $('status-readout').hidden = mode !== 'snapshot' || !statusSnapshot;
 }
 
-function cancelSettings() {
-  if (!applyingSettings) $('controls-dialog').close();
-}
-
-$('open-controls').onclick = () => {
+function openSettings(dialog) {
   if (!station || settingsDraft) return;
   settingsDraft = {
-    saved: readSettings(), closed: new Set(archivedNotice || statusSnapshot ? [] : closed),
+    dialog, saved: readSettings(), closed: new Set(archivedNotice || statusSnapshot ? [] : closed),
     failure: activeFailure?.edge || '', version: 0
   };
-  $('settings-error').hidden = $('data-error').hidden = true;
-  $('outage-mode').querySelector('[value=snapshot]').hidden = !statusSnapshot;
-  showArchive();
-  showLifts();
-  showFailure();
-  $('controls-dialog').showModal();
-};
-$('close-controls').onclick = $('cancel-controls').onclick = cancelSettings;
-$('controls-dialog').oncancel = event => { if (applyingSettings) event.preventDefault(); };
-$('controls-dialog').onclose = () => {
-  if (!settingsDraft) return;
-  const { saved } = settingsDraft;
-  settingsDraft = null;
-  if (!station) return;
-  for (const [key, value] of Object.entries({ 'route-from': saved.from, 'route-to': saved.to, budget: saved.budget, pace: saved.pace })) $(key).value = value;
-  $('run').disabled = false;
-  syncOptions(saved.from, saved.to);
-  $('swap').disabled = saved.to === ANY_EXIT;
-  showArchive();
-  showLifts();
-  showFailure();
-};
-$('route-form').onsubmit = async event => {
-  event.preventDefault();
-  if (!settingsDraft || applyingSettings) return;
-  const mode = $('outage-mode').value;
-  const entry = $('archive-alert').value;
-  const next = readSettings();
-  const sameArchive = mode === 'archived' && entry === archivedNotice?.entry;
-  const failure = mode === 'simulated' ? $('failure').value : sameArchive || mode === 'snapshot' ? activeFailure?.edge || '' : '';
-  const dialog = $('controls-dialog');
-  const error = $('settings-error');
-  error.hidden = true;
-  applyingSettings = true;
-  $('run').disabled = true;
-  $('route-form').inert = true;
-  try {
-    if (!next.from || !next.to || next.from === next.to) throw new Error('Choose different endpoints for this transfer.');
-    if (mode === 'archived' && !entry) throw new Error('Choose an archived notice to apply.');
-    const sameClosures = sameArchive || mode === 'snapshot' || mode === 'simulated' && !archivedNotice && !statusSnapshot &&
-      settingsDraft.closed.size === closed.size && [...settingsDraft.closed].every(id => closed.has(id));
-    const unchanged = Object.entries(next).every(([key, value]) => settingsDraft.saved[key] === value) &&
-      sameClosures && failure === (activeFailure?.edge || '');
-    if (unchanged) {
+  dialog.querySelector('.settings-error').hidden = true;
+  if (dialog.id === 'outage-dialog') {
+    $('outage-apply').disabled = false;
+    $('outage-mode').querySelector('[value=snapshot]').hidden = !statusSnapshot;
+    showArchive();
+    showLifts();
+    showFailure();
+  }
+  if (dialog.id === 'data-dialog') $('data-error').hidden = true;
+  dialog.showModal();
+}
+
+for (const [button, id] of [['open-journey', 'journey-dialog'], ['open-outage', 'outage-dialog'], ['open-data', 'data-dialog']]) {
+  const dialog = $(id);
+  $(button).onclick = () => openSettings(dialog);
+  dialog.oncancel = event => { if (applyingSettings) event.preventDefault(); };
+  dialog.onclose = () => {
+    if (settingsDraft?.dialog !== dialog) return;
+    const { saved } = settingsDraft;
+    settingsDraft = null;
+    if (!station) return;
+    for (const [key, value] of Object.entries({ 'route-from': saved.from, 'route-to': saved.to, budget: saved.budget, pace: saved.pace })) $(key).value = value;
+    syncOptions(saved.from, saved.to);
+    $('swap').disabled = saved.to === ANY_EXIT;
+    showArchive();
+    showLifts();
+    showFailure();
+  };
+}
+
+document.querySelectorAll('[data-close-dialog]').forEach(button => {
+  button.onclick = () => { if (!applyingSettings) button.closest('dialog').close(); };
+});
+$('open-examples').onclick = () => $('examples-dialog').showModal();
+
+document.querySelectorAll('[data-settings]').forEach(form => {
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const draft = settingsDraft;
+    if (!draft || applyingSettings) return;
+    const { dialog, saved } = draft;
+    const editOutage = form.dataset.settings === 'outage';
+    const next = readSettings();
+    const mode = $('outage-mode').value;
+    const entry = $('archive-alert').value;
+    const sameArchive = mode === 'archived' && entry === archivedNotice?.entry;
+    const failure = editOutage && mode === 'simulated' ? $('failure').value :
+      !editOutage || sameArchive || mode === 'snapshot' ? activeFailure?.edge || '' : '';
+    const error = form.querySelector('.settings-error');
+    const submit = form.querySelector('[type=submit]');
+    error.hidden = true;
+    applyingSettings = submit.disabled = form.inert = true;
+    try {
+      if (!next.from || !next.to || next.from === next.to) throw new Error('Choose different endpoints for this transfer.');
+      if (editOutage && mode === 'archived' && !entry) throw new Error('Choose an archived notice to apply.');
+      const sameClosures = !editOutage || sameArchive || mode === 'snapshot' ||
+        mode === 'simulated' && !archivedNotice && !statusSnapshot &&
+          draft.closed.size === closed.size && [...draft.closed].every(id => closed.has(id));
+      const unchanged = Object.entries(next).every(([key, value]) => saved[key] === value) &&
+        sameClosures && failure === (activeFailure?.edge || '');
+      if (editOutage && mode === 'archived' && !sameArchive) {
+        const replay = await workerCall('archive', { id: station.id, entry });
+        archivedNotice = replay.selected;
+        statusSnapshot = null;
+        closed = new Set(replay.closed);
+      } else if (editOutage && mode === 'simulated') {
+        archivedNotice = statusSnapshot = null;
+        closed = draft.closed;
+      }
       settingsDraft = null;
       dialog.close();
-      return;
+      showArchive();
+      showStatusSnapshot();
+      setNotice('');
+      if (!unchanged) {
+        applyingSettings = false;
+        await refreshPlan(failure);
+      }
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+    } finally {
+      applyingSettings = submit.disabled = form.inert = false;
     }
-    if (mode === 'archived' && !sameArchive) {
-      const replay = await workerCall('archive', { id: station.id, entry });
-      archivedNotice = replay.selected;
-      statusSnapshot = null;
-      closed = new Set(replay.closed);
-    } else if (mode === 'simulated') {
-      archivedNotice = statusSnapshot = null;
-      closed = settingsDraft.closed;
-    }
-    settingsDraft = null;
-    dialog.close();
-    showArchive();
-    showStatusSnapshot();
-    setNotice('');
-    await refreshPlan(failure);
-  } catch (failure) {
-    error.textContent = failure.message;
-    error.hidden = false;
-  } finally {
-    applyingSettings = false;
-    $('run').disabled = false;
-    $('route-form').inert = false;
-  }
-};
+  };
+});
+
 async function refreshDraftFailure() {
   const draft = settingsDraft;
-  if (!draft) return;
+  if (draft?.dialog.id !== 'outage-dialog') return;
   const version = ++draft.version;
   const current = () => settingsDraft === draft && version === draft.version;
   if ($('outage-mode').value !== 'simulated') {
-    $('run').disabled = false;
+    $('outage-apply').disabled = false;
     return;
   }
   const selection = readSettings();
@@ -1641,24 +1750,24 @@ async function refreshDraftFailure() {
     draft.closed.size === closed.size && [...draft.closed].every(id => closed.has(id));
   if (original && !archivedNotice && !statusSnapshot) {
     showFailure(result?.fastest?.attempts || [], draft.failure);
-    $('run').disabled = false;
+    $('outage-apply').disabled = false;
     return;
   }
   $('failure').innerHTML = '<option value="">Checking planned route…</option>';
   $('failure').disabled = true;
-  $('run').disabled = true;
-  $('settings-error').hidden = true;
+  $('outage-apply').disabled = true;
+  $('outage-form').querySelector('.settings-error').hidden = true;
   try {
     const preview = await workerCall('plan', { id: station.id, ...selection, closed: [...draft.closed] });
     if (current()) showFailure(preview.fastest?.attempts || [], draft.failure);
   } catch (error) {
     if (current()) {
-      $('settings-error').textContent = error.message;
-      $('settings-error').hidden = false;
+      $('outage-form').querySelector('.settings-error').textContent = error.message;
+      $('outage-form').querySelector('.settings-error').hidden = false;
       showFailure([], '');
     }
   } finally {
-    if (current()) $('run').disabled = false;
+    if (current()) $('outage-apply').disabled = false;
   }
 }
 function syncDraftEndpoints() {
@@ -1678,7 +1787,6 @@ $('outage-mode').onchange = () => {
   updateOutageDraft();
   refreshDraftFailure();
 };
-$('pace').onchange = refreshDraftFailure;
 $('failure').onchange = ({ target }) => {
   if (settingsDraft) settingsDraft.failure = target.value;
 };
@@ -1701,6 +1809,7 @@ $('cases').onclick = event => {
   const button = event.target.closest('[data-case]');
   if (!button) return;
   const index = Number(button.dataset.case);
+  if ($('examples-dialog').open) $('examples-dialog').close();
   if (scenarioKey === `case:${index}` && (station || switchingScenario)) return;
   selectedCase = index;
   const item = exampleRoutes[selectedCase];
@@ -1722,7 +1831,7 @@ $('status-file').onchange = async ({ target }) => {
   try {
     const status = await workerCall('alertSnapshot', { id: station.id, json: await file.text() });
     if (version !== stationVersion) return;
-    $('controls-dialog').close();
+    $('data-dialog').close();
     if (settingsDraft) {
       const { saved } = settingsDraft;
       settingsDraft = null;
@@ -1756,8 +1865,8 @@ document.addEventListener('click', async event => {
   const action = event.target.closest('button');
   if (!action) return;
   if (action.dataset.view) showView(action.dataset.view);
-  if (action.hasAttribute('data-configure')) $('open-controls').click();
-  if (action.hasAttribute('data-apply-risk') && !$('run').disabled) {
+  if (action.hasAttribute('data-edit-journey')) $('open-journey').click();
+  if (action.hasAttribute('data-apply-risk') && $('workspace').getAttribute('aria-busy') !== 'true') {
     const route = result?.frontier[riskIndex];
     if (!route) return;
     const value = String(route.extra);
@@ -1782,7 +1891,7 @@ document.addEventListener('click', async event => {
     playReplay(true);
     $('summary').querySelector('[data-replay]')?.focus({ preventScroll: true });
   }
-  const { option, risk, step, impactLift, dependencyLeg } = action.dataset;
+  const { option, risk, step, impactLift, dependencyLeg, matrixDirection: direction } = action.dataset;
   if (option !== undefined) {
     if (recoveryIndex === Number(option)) return;
     recoveryIndex = Number(option);
@@ -1799,6 +1908,9 @@ document.addEventListener('click', async event => {
     selectEvidenceSource('risk', true);
   } else if (step !== undefined) {
     directionEdge = selectedRecovery()?.route.edges[Number(step)]?.id || '';
+  } else if (direction) {
+    if (matrixDirection === direction) return;
+    matrixDirection = direction;
   } else if (impactLift) {
     impactLiftId = impactLift;
     dependencyEdges.delete(view);
@@ -1806,13 +1918,13 @@ document.addEventListener('click', async event => {
     dependencyEdges.set(view, dependencyLeg);
   } else return;
 
-  const key = ['option', 'risk', 'step', 'impact-lift', 'dependency-leg'].find(name => action.hasAttribute(`data-${name}`));
+  const key = ['option', 'risk', 'step', 'impact-lift', 'dependency-leg', 'matrix-direction'].find(name => action.hasAttribute(`data-${name}`));
   const previousTable = action.closest('.analysis-extra');
   renderAnalysis();
-  if (previousTable?.open) $('frontier-view').querySelector('details').open = true;
-  const scope = previousTable ? $('frontier-view').querySelector('details') : $('analysis-workspace');
+  const scope = previousTable ? $(view + '-view').querySelector('details') : $('analysis-workspace');
+  if (previousTable?.open && scope) scope.open = true;
   const value = action.getAttribute(`data-${key}`);
-  [...scope.querySelectorAll(`[data-${key}]`)].find(button => button.getAttribute(`data-${key}`) === value)?.focus({ preventScroll: true });
+  [...(scope?.querySelectorAll(`[data-${key}]`) || [])].find(button => button.getAttribute(`data-${key}`) === value)?.focus({ preventScroll: true });
 });
 $('expand-floors').onclick = () => {
   exploded = !exploded;
@@ -1833,10 +1945,26 @@ $('pan-camera').onclick = () => {
   button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
   updatePanMode();
 };
-$('toggle-preview').onclick = () => {
-  if (previews.has(view)) previews.delete(view);
-  else previews.add(view);
+let previewOrigin;
+function closePreview() {
+  previews.delete(view);
   showChart();
+  if (previewOrigin?.view === view && previewOrigin.scenario === scenarioKey) window.scrollTo(0, previewOrigin.scroll);
+  $('toggle-preview').focus({ preventScroll: true });
+}
+$('close-preview').onclick = closePreview;
+$('toggle-preview').onclick = () => {
+  if (previews.has(view)) {
+    closePreview();
+    return;
+  }
+  previewOrigin = { view, scenario: scenarioKey, scroll: window.scrollY };
+  previews.add(view);
+  showChart();
+  if (view !== 'options') {
+    $('compare-view').scrollIntoView({ block: 'nearest' });
+    $('close-preview').focus({ preventScroll: true });
+  }
 };
 const sceneHome = $('scene-workspace').parentElement;
 const sceneSidebar = $('scene-workspace').nextElementSibling;
@@ -1850,7 +1978,7 @@ $('expand-view').onclick = () => {
   dialog.showModal();
   showReplayControls();
   const button = $('expand-view');
-  button.querySelector('.expand-label').textContent = 'Close';
+  button.querySelector('[data-icon]').innerHTML = icon('close');
   button.title = 'Close enlarged view';
   button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-expanded', 'true');
@@ -1860,7 +1988,7 @@ $('scene-dialog').onclose = () => {
   sceneHome.insertBefore($('scene-workspace'), sceneSidebar);
   showReplayControls();
   const button = $('expand-view');
-  button.querySelector('.expand-label').textContent = 'Enlarge';
+  button.querySelector('[data-icon]').innerHTML = icon('expand');
   button.title = 'Enlarge view';
   button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-expanded', 'false');
@@ -1901,7 +2029,7 @@ $('import-file').onchange = async event => {
     const payload = await workerCall('import', { bytes }, [bytes]);
     selectedCase = -1;
     settingsDraft = null;
-    $('controls-dialog').close();
+    $('data-dialog').close();
     setupSource(payload, false);
     await selectStation(payload.stations.find(s => s.lifts)?.id || payload.stations[0].id);
     setNotice(`${payload.stations.length} stations available from this GTFS feed.`, 'success');
