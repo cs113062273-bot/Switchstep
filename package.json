@@ -20,7 +20,9 @@
     "bench:search": "node scripts/search-benchmark.mjs",
     "verify:mcp": "node scripts/verify-mcp.mjs",
     "verify:browser": "node scripts/verify-browser.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "bench:verify": "node scripts/verify-graph.mjs",
+    "eval:agent": "node scripts/agent-eval.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",

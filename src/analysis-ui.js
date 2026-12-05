@@ -90,6 +90,14 @@ export function relationRows(links, pointName, liftText, { selectable = false, s
   </div>`).join('')}</div>`;
 }
 
+function changeText(origins, destinations, state, closed, toExit) {
+  let changes = 0;
+  origins.forEach((_, row) => destinations.forEach((__, column) => { if (/lost|restored/.test(state(row, column))) changes++; }));
+  const scope = toExit ? 'platform → exit' : 'entrance → platform';
+  if (!changes) return `no ${scope} connection changes`;
+  return `${changes} ${scope} ${changes === 1 ? 'connection' : 'connections'} ${closed ? 'restored' : 'lost'}`;
+}
+
 export function connectivityMatrix(connectivity, lift, direction, pointName, liftText, scopeSummary) {
   const heading = '<h3 id="connectivity-title">Station connectivity</h3>';
   if (!connectivity) return `<section class="connectivity-section">${heading}<p>This station needs mapped entrances and platforms for a connectivity matrix.</p>${scopeSummary}</section>`;
@@ -118,7 +126,7 @@ export function connectivityMatrix(connectivity, lift, direction, pointName, lif
         <button type="button" data-matrix-direction="toExit" aria-pressed="${toExit}">Platform → Exit</button>
       </div>
     </div>
-    <p>${lift ? `If ${html(liftText(lift.id))} ${lift.closed ? 'reopens' : 'closes'}` : 'Under current conditions'}</p>
+    <p>${lift ? `If ${html(liftText(lift.id))} ${lift.closed ? 'reopens' : 'closes'}: ${changeText(origins, destinations, state, lift.closed, toExit)}` : 'Under current conditions'}</p>
     ${scopeSummary}
     <div class="matrix-key">
       <ul class="matrix-legend">${Object.entries(states).map(([key, status]) => `<li><span class="matrix-${key}" aria-hidden="true">${status.symbol}</span>${status.label}</li>`).join('')}</ul>

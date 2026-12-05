@@ -3,7 +3,6 @@ import './style.css';
 import './spatial.css';
 import './analysis.css';
 import './workbench.css';
-import { dependenceCypher, topologyCypher } from './graph.js';
 import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
@@ -1120,8 +1119,11 @@ async function renderStationModel(preserve = true) {
       const legs = result.dependencies.filter(link => link.facility === focus.id);
       $('lift-peek').innerHTML = `<b>${html(liftText(focus.id))}</b>
         <span>${legs.length} dependent pathways · ${focus.impact.count} connections ${focus.closed ? 'restored if reopened' : 'lost if closed'}</span>
-        ${stationScene.selectionCenter ? '<button type="button" data-focus-selection>Focus lift</button>' : ''}
-        <button type="button" data-view="impact">View impact</button>`;
+        <span class="peek-actions">
+          <button type="button" class="toggle-lift" data-toggle-lift="${html(focus.id)}">${focus.closed ? 'Reopen lift' : 'Close lift'}</button>
+          ${stationScene.selectionCenter ? '<button type="button" data-focus-selection>Focus lift</button>' : ''}
+          <button type="button" data-view="impact">View impact</button>
+        </span>`;
     }
     if (onStation && replayPhase && shown) updateReplayScene();
     $('scene-empty').hidden = Boolean(shown);
@@ -1152,6 +1154,33 @@ function showMissingModel() {
   $('focus-selection').hidden = true;
   $('scene-empty').hidden = false;
   $('scene-empty').textContent = 'The selected geometry is incomplete in GTFS.';
+}
+
+function queryName(cypher) {
+  if (cypher.includes('ServicePattern') || cypher.includes('DepartureTable')) return 'Scheduled services';
+  if (cypher.includes('EXCLUDES_PATHWAY')) return 'Excluded source pathways';
+  if (cypher.includes('LiftNotice')) return 'Archived closures in effect';
+  if (cypher.includes('[:DEPARTS]->(e:Leg)') && cypher.includes('[:NEEDS]->(f:Lift)')) return 'Directed pathways and lift states';
+  if (cypher.includes('<-[:NEEDS]-(e:Leg)')) return 'Pathways that depend on each lift';
+  if (cypher.includes('[:HAS_LIFT]->(f:Lift)')) return 'Station lifts';
+  if (cypher.includes('[:HAS_POINT]->(p:Point)')) return 'Station places';
+  if (cypher.includes('MATCH (s:Station')) return 'Station';
+  return cypher.split(/\n/)[0];
+}
+
+function queryTrace(queries) {
+  if (!queries?.length) return '';
+  const calls = queries.reduce((sum, row) => sum + row.calls, 0);
+  const ms = queries.reduce((sum, row) => sum + row.ms, 0);
+  return `<section class="relate-trace" aria-label="Relate queries behind this result">
+    <div class="analysis-subhead"><h3>Relate queries behind this result</h3>
+      <span>${calls} Cypher ${calls === 1 ? 'call' : 'calls'} · ${ms.toFixed(1)} ms in Relate WASM</span></div>
+    <ol class="query-list">${queries.map(row => `<li><details>
+      <summary><b>${html(queryName(row.cypher))}</b><span>${row.calls > 1 ? `${row.calls} calls · ` : ''}${row.rows} ${row.rows === 1 ? 'row' : 'rows'} · ${row.ms.toFixed(2)} ms</span></summary>
+      <pre>${html(row.cypher)}</pre>
+      <code>${html(JSON.stringify(row.params))}</code>
+    </details></li>`).join('')}</ol>
+  </section>`;
 }
 
 function showEvidence() {
@@ -1220,10 +1249,10 @@ function showEvidence() {
         ${routeGraph || (conflicts.length ? '' : '<p>No pathway relationships to display for the current selection.</p>')}
       </section>
     </div>
-    <details class="analysis-extra"><summary>Developer evidence and pathway IDs</summary>
+    ${queryTrace(result?.queries)}
+    <details class="analysis-extra"><summary>Pathway IDs and data version</summary>
       <p>${html(source?.version)} · ${result?.activeEdges ?? 0} active directed pathways</p>
       ${routeLinks.length ? `<ul>${routeLinks.map(edge => `<li><code>${html(edge.id)}</code> · ${html(name(edge.from))} → ${html(name(edge.to))}${edge.timingBasis ? ' · ' + html(edge.timingBasis) : ''}</li>`).join('')}</ul>` : ''}
-      <pre>${html(topologyCypher.trim())}</pre><pre>${html(dependenceCypher.trim())}</pre>
     </details>`;
 
 }
@@ -1258,6 +1287,7 @@ function showImpact() {
           <div><dt>Lost to current closures</dt><dd>${impact.loss.count}</dd></div>
           ${focus ? `<div><dt>${focus.closed ? 'Restored if reopened' : 'Lost if selected lift closes'}</dt><dd>${stats.count}</dd></div>` : ''}
         </dl>
+        ${focus ? `<button type="button" class="toggle-lift" data-toggle-lift="${html(focus.id)}">${focus.closed ? 'Reopen' : 'Close'} #${html(focus.id)}</button>` : ''}
       </div>`)}
       ${focus ? `<details class="analysis-extra"><summary>Elevator pathways and affected endpoints</summary>
         <p>${html(liftText(focus.id))} · ${links.length} dependent pathways</p>
@@ -1993,6 +2023,22 @@ document.addEventListener('click', async event => {
     selectEvidenceSource('risk');
     await refreshPlan(activeFailure?.edge);
     $('frontier-view').querySelector('.frontier-point[aria-pressed="true"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.toggleLift && $('workspace').getAttribute('aria-busy') !== 'true') {
+    const id = action.dataset.toggleLift;
+    const next = new Set(closed);
+    const surprise = activeFailure?.facility === id && !closed.has(id);
+    if (next.has(id)) next.delete(id);
+    else if (!surprise) next.add(id);
+    archivedNotice = statusSnapshot = null;
+    closed = next;
+    if (view === 'impact') impactLiftId = id;
+    else inspectedLift = id;
+    showArchive();
+    showStatusSnapshot();
+    await refreshPlan(activeFailure && activeFailure.facility !== id ? activeFailure.edge : '');
+    document.querySelector(`[data-toggle-lift="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
     return;
   }
   if (action.hasAttribute('data-focus-selection')) stationScene?.focusSelection(reducedReplay.matches);

@@ -5,12 +5,12 @@ function palette(opacity) {
   const surface = { transparent: opacity < 1, opacity, depthWrite: opacity === 1 };
   const solid = (color, roughness = .78) => new THREE.MeshStandardMaterial({ ...surface, color, roughness });
   return {
-    structure: solid(0x6a8993), facade: solid(0xa3aa9d), roof: solid(0x45626e), metal: solid(0x8a9ca3, .45),
+    structure: solid(0x6a8993), facade: solid(0xa3aa9d), roof: solid(0x587784), metal: solid(0x8a9ca3, .45),
     glass: new THREE.MeshStandardMaterial({ ...surface, color: 0x81b4bf, metalness: .18, roughness: .27,
       transparent: true, opacity: .43 * opacity, depthWrite: false }),
     ballast: solid(0x4e5b62, .96), ties: solid(0x646a67), rail: solid(0xb9c5c7, .43),
-    pavement: solid(0x6b797c), city: solid(0x62767c), leaves: solid(0x5c7b65), wood: solid(0x746f61),
-    window: solid(0x3e5967, .34), carriage: solid(0xa7b6bd, .47), stripe: solid(0x727d99, .6)
+    pavement: solid(0x7f8c8f), city: solid(0x8a9ba1), leaves: solid(0x5c7b65), wood: solid(0x746f61),
+    window: solid(0x4d6a78, .34), carriage: solid(0xa7b6bd, .47), stripe: solid(0x727d99, .6)
   };
 }
 
