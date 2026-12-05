@@ -109,6 +109,6 @@ Relate 選用 v1.5.0，查閱該標籤底下的 WASM binding、Hybrid Search ADR
 | AIP：可稽核的執行依據 | Evidence 顯示通道關係 | Evidence 列出本次結果實際執行的 Cypher、參數、列數、Relate 耗時與計畫快取命中。 |
 | FloorProof：3D 改變狀態並同步更新 | 3D 點選電梯、聚焦 | 在 3D 電梯彈窗與 Impact 直接關閉／重開電梯，路線、復原、風險、矩陣與 Evidence 一起重算；瀏覽器驗證涵蓋此流程。 |
 | KidneyLoop：最小修復集合 | `restoration()` 已存在 | 以窮舉子集驗證正確性；MCP 新增 `rank_critical_lifts`。 |
-| Crosswalk：同模型有無圖工具的對照 | 無 | `npm run eval:agent`：本機開放權重模型在 30 題引擎生成真值的問題上，比較有無 Switchstep 圖工具。 [代理評估](agent-eval.md) |
+| Crosswalk：同模型有無圖工具的對照 | 無 | `npm run eval:agent`：本機 qwen2.5:7b 以引擎真值評分。首輪暴露原工具的介面問題（只收 ID、錯誤訊息不給可用選項、同名月台跨站），改善 MCP 後另以未用過的 22 站產生 27 題留出集：無工具 11/27、原工具 16/27、改善後 25/27。 [代理評估](agent-eval.md) |
 
 介面改為淺色主題，矩陣副標改寫為明確的變化數（例如「336 entrance → platform connections lost」）。尚未取得真人使用者測試，這項依使用者指示不在本輪範圍。

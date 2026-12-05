@@ -54,6 +54,7 @@ Press **/** to search any of 90 stations, entrances or platforms; misspellings w
 | How fast is it? | Station graph query p50 **2.8 ms** in WASM; full recovery analysis p50 **13 ms**, p95 **91 ms** | [verification](docs/verification.md#query-latency) |
 | When an elevator closes, can riders still reach their platform? | Another doorway preserves the platform in **164 of 260** newly disconnected entrance/platform pairs across 53 recorded notices; **349 of 611** in two later archive windows | [recovery](docs/recovery.md) |
 | When a platform loses every step-free exit? | Scheduled turnbacks reach the original station's street in **11 of 30** cases (**16 of 51** in later windows) | [recovery](docs/recovery.md) |
+| Do the MCP tools help an agent answer? | A local 7B model answers **25 of 27** held-out questions with the tools, **11 of 27** without them and **16 of 27** with the first version of the tools. Without tools it gave a correct travel time for 1 of 12 reachable trips. | [agent evaluation](docs/agent-eval.md) |
 | Does planning for failure help? | A 60-second backup budget improves the worst-case time for **174 of 4,454** transfers: median **21 s** extra normally, **19 s** saved in the worst case. It does not reduce the **2,638** combinations with no step-free path. | [evaluation](docs/evaluation.md) |
 
 ## Reproduce
@@ -66,7 +67,7 @@ Press **/** to search any of 90 stations, entrances or platforms; misspellings w
 | `npm run bench:search` | Full-text versus hybrid retrieval |
 | `npm run bench:temporal` | [Time-dependent comparison](docs/temporal.md) |
 | `npm run verify:mcp` | Three end-to-end tasks through a real MCP stdio client |
-| `npm run eval:agent` | Local model with and without the graph tools (needs [Ollama](https://ollama.com)) |
+| `npm run eval:agent` | Local model with and without the graph tools (needs [Ollama](https://ollama.com) and `ollama pull qwen2.5:7b`; add `--holdout` for the held-out set) |
 | `npm run verify:browser` | All cases and views at 1366×768, 1440×900 and 1920×1080 after `npm run build` and `npm run preview` (`npx playwright install chromium` first) |
 
 To rebuild the graph from source data, follow the [data guide](docs/evaluation.md).
@@ -81,9 +82,11 @@ To rebuild the graph from source data, follow the [data guide](docs/evaluation.m
 }
 ```
 
+Tools accept IDs or exact names. An unrecognized station, place or lift returns the valid choices so an agent can correct its next call.
+
 | Tool | Use |
 |---|---|
-| `find_waypoint` | Resolve a station, entrance or platform name to IDs |
+| `find_waypoint` | Resolve a station, entrance or platform name to IDs, optionally within one station |
 | `inspect_station` | Places, lifts, recorded notices and the pathways each lift carries |
 | `rank_critical_lifts` | Connections each lift closure would cut, highest first |
 | `plan_step_free_transfer` | Fastest and minimax backup routes, single-lift detours and the minimum repair set when blocked |
@@ -98,6 +101,6 @@ Times come from published GTFS pathways, scheduled runs and a stated walking pac
 ## Data, libraries and AI disclosure
 
 - Station and alert data provided by MassDOT / MBTA under the [MassDOT Developer's License Agreement](https://www.mass.gov/doc/developers-license-agreement-11132009/download). Switchstep is an independent project.
-- Relate native and WASM use Apache-2.0. Three.js, the Model Context Protocol TypeScript SDK, Vite, fflate, Papa Parse and Zod use MIT. Manrope uses the SIL Open Font License. Optional data extraction uses Polars under MIT.
-- Codex substantially assisted competition research, design, implementation and verification. Claude Code assisted the light-theme redesign, the independent verification suite, the query evidence view, in-scene closures and the agent evaluation. Runtime search and routing use local deterministic algorithms; the agent evaluation uses a local open-weight model. No code from the participant's previous projects or competition entries was incorporated.
+- Relate native and WASM use Apache-2.0. Three.js, the Model Context Protocol TypeScript SDK, Vite, fflate, Papa Parse and Zod use MIT. Manrope uses the SIL Open Font License. Optional data extraction uses Polars under MIT. The optional agent evaluation uses Ollama (MIT) and Qwen2.5 7B Instruct (Apache-2.0).
+- Codex substantially assisted competition research, design, implementation and verification. Claude Code assisted the light-theme redesign, the independent verification suite, the query evidence view, in-scene closures and the agent evaluation. Runtime search and routing use local deterministic algorithms; the agent evaluation runs a local open-weight model and is not part of the app. No code from the participant's previous projects or competition entries was incorporated.
 - The application's source code uses the [MIT License](LICENSE). Public transit data retains its separate terms.
