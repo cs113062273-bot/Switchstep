@@ -15,11 +15,33 @@ let seeded;
 let networkSource;
 let networkReady;
 let loadedStatus;
-const dbQuery = (engine, statement, params) => {
+const execute = (engine, statement, params) => {
   const result = JSON.parse(engine.execute(statement, JSON.stringify(params || {})));
   if (result.error) throw new Error(typeof result.error === 'string' ? result.error : JSON.stringify(result.error));
-  return result.rows;
+  return result;
 };
+const dbQuery = (engine, statement, params) => execute(engine, statement, params).rows;
+const shownParam = value => Array.isArray(value) ? (value.length > 6 ? `[${value.length} items]` : value) : value;
+
+// Records every Cypher statement Relate executes for one analysis, grouped by statement.
+function traced() {
+  const groups = new Map();
+  const run = (statement, params) => {
+    const result = execute(db, statement, params);
+    const cypher = statement.trim().replace(/\n\s+/g, '\n  ');
+    if (!groups.has(cypher)) {
+      groups.set(cypher, { cypher, params: Object.fromEntries(Object.entries(params || {}).map(([key, value]) => [key, shownParam(value)])),
+        calls: 0, rows: 0, ms: 0, cached: 0 });
+    }
+    const group = groups.get(cypher);
+    group.calls++;
+    group.rows += result.rows.length;
+    group.ms += result.elapsed_ms || 0;
+    if (result.plan_cache === 'hit') group.cached++;
+    return result.rows;
+  };
+  return { run, log: () => [...groups.values()].map(group => ({ ...group, ms: Math.round(group.ms * 100) / 100 })) };
+}
 const query = (statement, params) => dbQuery(db, statement, params);
 
 async function open(data, alerts = null, timetableUrl = '') {
@@ -131,7 +153,9 @@ const tasks = {
     seedStation(payload.id);
     if (payload.rail) await prepareNetwork();
     signal.throwIfAborted();
-    return recoveryAnalysis(query, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
+    const trace = traced();
+    const result = recoveryAnalysis(trace.run, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
+    return { ...result, queries: trace.log() };
   },
   search: ({ text }) => searchWaypoints(query, text)
 };

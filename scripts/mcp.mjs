@@ -35,6 +35,24 @@ server.registerTool('inspect_station', {
   return response({ source, id: station, name: data.name, points: endpoints(data), lifts: data.lifts, alerts: stationAlerts(query, station), dependencies: query(dependenceCypher, { station }) });
 });
 
+server.registerTool('rank_critical_lifts', {
+  title: 'Rank lifts by the step-free connections they carry',
+  description: 'For one station, count the directed entrance/platform connections that each lift closure would cut (or reopening would restore) under the given closures. Highest impact first.',
+  inputSchema: { station: z.string().min(1), closed: z.array(z.string()).optional() },
+  annotations: readOnly
+}, ({ station, closed = [] }) => {
+  const data = getStation(query, station, closed);
+  const unknown = closed.filter(id => !data.lifts.some(lift => lift.id === id));
+  if (unknown.length) throw new Error(`Unknown lifts in this station: ${unknown.join(', ')}`);
+  const impact = stationImpact(data);
+  const name = new Map(data.lifts.map(lift => [lift.id, lift.name]));
+  return response({ source, station, name: data.name, closed, connectedPairs: impact.available, allPairs: impact.baseline,
+    lifts: impact.lifts.map(lift => ({ id: lift.id, name: name.get(lift.id), closed: lift.closed,
+      [lift.closed ? 'restoredIfReopened' : 'lostIfClosed']: lift.impact.count }))
+      .sort((a, b) => (b.lostIfClosed ?? b.restoredIfReopened) - (a.lostIfClosed ?? a.restoredIfReopened)),
+    outputIsModeled: true });
+});
+
 server.registerTool('replay_elevator_notice', {
   title: 'Replay an archived elevator closure notice',
   description: 'Apply all archived closure notice windows at the selected alert start and report station access impact. Pass an entry from inspect_station.',

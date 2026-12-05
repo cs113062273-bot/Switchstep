@@ -1,0 +1,126 @@
+{
+  "parity": {
+    "stations": {
+      "compared": 90,
+      "topologyMismatches": 0,
+      "dependenceMismatches": 0
+    },
+    "notices": {
+      "compared": 53,
+      "mismatches": 0
+    },
+    "search": {
+      "queries": 16,
+      "rankingMismatches": 0
+    }
+  },
+  "projection": {
+    "stations": 90,
+    "edgeRows": 8083,
+    "mismatches": 0
+  },
+  "routing": {
+    "scenarios": 29916,
+    "reachable": 26476,
+    "unreachable": 3440,
+    "timeMismatches": 0,
+    "reachabilityMismatches": 0,
+    "closedLiftUsed": 0,
+    "invalidPaths": 0
+  },
+  "robust": {
+    "pairs": 4454,
+    "compared": 4454,
+    "mismatches": 0,
+    "enumeratedPaths": 1137451,
+    "contingencyMismatches": 0,
+    "examples": []
+  },
+  "restoration": {
+    "closureSets": 173,
+    "archivedSets": 53,
+    "blockedPairs": 5722,
+    "sizeMismatches": 0,
+    "timeMismatches": 0,
+    "sizes": {
+      "1": 4512,
+      "2": 1144,
+      "3": 60,
+      "4": 6
+    }
+  },
+  "impact": {
+    "stations": 65,
+    "lifts": 199,
+    "mismatches": 0
+  },
+  "latency": {
+    "native": {
+      "station topology": {
+        "samples": 90,
+        "p50": 2.84,
+        "p95": 17.02,
+        "p99": 91.01
+      },
+      "lift dependencies": {
+        "samples": 90,
+        "p50": 0.55,
+        "p95": 1.63,
+        "p99": 2.28
+      },
+      "archived notice replay": {
+        "samples": 159,
+        "p50": 0.23,
+        "p95": 0.62,
+        "p99": 3.87
+      },
+      "hybrid search": {
+        "samples": 16,
+        "p50": 4.45,
+        "p95": 17.36,
+        "p99": 17.36
+      }
+    },
+    "wasm": {
+      "station topology": {
+        "samples": 542,
+        "p50": 2.76,
+        "p95": 22.23,
+        "p99": 24.25
+      },
+      "lift dependencies": {
+        "samples": 150,
+        "p50": 0.51,
+        "p95": 1.06,
+        "p99": 1.4
+      },
+      "archived notice replay": {
+        "samples": 318,
+        "p50": 0.15,
+        "p95": 0.31,
+        "p99": 0.56
+      },
+      "hybrid search": {
+        "samples": 16,
+        "p50": 5.34,
+        "p95": 16.22,
+        "p99": 16.22
+      }
+    },
+    "endToEnd": {
+      "samples": 60,
+      "p50": 13.12,
+      "p95": 91.44,
+      "p99": 94.89
+    },
+    "note": "Milliseconds per query over every product query issued during verification. WASM times are Relate elapsed_ms; native times include the Node binding call. End-to-end is one full recoveryAnalysis call through WASM."
+  },
+  "environment": {
+    "node": "v24.14.0",
+    "platform": "win32 x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F",
+    "relate": "1.5.0",
+    "data": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
+    "seconds": 163
+  }
+}

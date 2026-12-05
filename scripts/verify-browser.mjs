@@ -324,6 +324,16 @@ try {
       assert(await page.locator('.connectivity-matrix td.matrix-restored').count() > 0);
       await shot('15-exit-matrix');
       await page.getByRole('button', { name: 'Entrance → Platform', exact: true }).click();
+      await page.getByRole('button', { name: 'Reopen #926', exact: true }).click();
+      await ready();
+      assert.doesNotMatch(await page.locator('#outage-value').innerText(), /Archived|926/);
+      assert(await page.getByRole('button', { name: 'Close #926', exact: true }).isVisible());
+      assert.equal(await page.locator('.connectivity-matrix td.matrix-restored').count(), 0);
+      assert(await page.locator('.connectivity-matrix td.matrix-lost').count() > 0);
+      await page.getByRole('button', { name: 'Close #926', exact: true }).click();
+      await ready();
+      assert.match(await page.locator('#outage-value').innerText(), /Simulated[\s\S]*926|lifts closed/);
+      assert(await page.locator('.connectivity-matrix td.matrix-restored').count() > 0);
       await choose(0);
     }
     await go('Recovery');

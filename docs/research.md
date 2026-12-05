@@ -96,3 +96,19 @@ Relate 選用 v1.5.0，查閱該標籤底下的 WASM binding、Hybrid Search ADR
 | 連點最慢一組 | 1909.3 ms | 1874.6–1916.0 ms |
 
 本機最慢一組選中的案例是 Nov 28 notice，會等班表搜尋完成。量測包含資料與分析都就緒的時間。班表載入改為按批次讓出 Worker，普通站內查詢可在批次間執行。測試在本機送出 20 筆取消，其中 4 筆是班表請求，收到 18 筆取消後才送達的回覆，最終選取及畫面維持正確，且量測期間無主執行緒長任務。同步運算已開始時仍可能耗時至該次查詢結束。公開與本機的資料傳輸路徑不同，樣本量有限。使用 [切換量測腳本](../scripts/switching-benchmark.mjs) 可重跑。
+
+
+## 2026-12-06 第六輪：對標競品後的補強
+
+依使用者提供的競品研究（Chokepoint Lab、FloorProof、BlastRadius、KidneyLoop、AIP），逐項核對現有功能後只補缺口。競品數字均為作者自報，未用作 Switchstep 的結果。
+
+| 對標 | 已有 | 本輪補上 |
+|---|---|---|
+| BlastRadius：獨立驗證與 Baseline | 復原、搜尋、時間相依三組 benchmark | `npm run bench:verify`：與 Relate、`routing.js` 都不共用程式的 oracle（heap Dijkstra、窮舉簡單路徑、窮舉子集）。29,916 個路由情境、4,454 組 minimax（1,137,451 條路徑）、5,722 個最小修復案例、199 台電梯的影響數，全部 0 差異。 [驗證](verification.md) |
+| Chokepoint Lab：Native/WASM 一致性與效能 | 兩種執行環境共用 Cypher | 90 站拓撲與依賴、53 筆公告、16 筆搜尋在兩引擎間逐列比對，0 差異；分查詢類型記錄 p50/p95/p99 延遲。 |
+| AIP：可稽核的執行依據 | Evidence 顯示通道關係 | Evidence 列出本次結果實際執行的 Cypher、參數、列數、Relate 耗時與計畫快取命中。 |
+| FloorProof：3D 改變狀態並同步更新 | 3D 點選電梯、聚焦 | 在 3D 電梯彈窗與 Impact 直接關閉／重開電梯，路線、復原、風險、矩陣與 Evidence 一起重算；瀏覽器驗證涵蓋此流程。 |
+| KidneyLoop：最小修復集合 | `restoration()` 已存在 | 以窮舉子集驗證正確性；MCP 新增 `rank_critical_lifts`。 |
+| Crosswalk：同模型有無圖工具的對照 | 無 | `npm run eval:agent`：本機開放權重模型在 30 題引擎生成真值的問題上，比較有無 Switchstep 圖工具。 [代理評估](agent-eval.md) |
+
+介面改為淺色主題，矩陣副標改寫為明確的變化數（例如「336 entrance → platform connections lost」）。尚未取得真人使用者測試，這項依使用者指示不在本輪範圍。

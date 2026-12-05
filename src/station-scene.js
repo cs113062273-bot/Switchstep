@@ -6,8 +6,8 @@ import { replayTrace } from './replay-trace.js';
 import { buildGroundStation, buildUpperStation } from './station-architecture.js';
 
 const color = {
-  fast: 0xffb36e, plan: 0x68e6bc, recovery: 0xffb36e, blocked: 0xff977a,
-  closed: 0xff736f
+  fast: 0xf2831c, plan: 0x0fae7b, recovery: 0xf2831c, blocked: 0xec5a45,
+  closed: 0xe3443b
 };
 
 function routeSeries(result, origin, failure) {
@@ -162,7 +162,7 @@ export class StationScene {
     this.controls.addEventListener('change', () => this.draw());
     this.controls.addEventListener('start', () => this.cancelFocus());
     this.setPanMode(false);
-    this.scene.add(new THREE.HemisphereLight(0xe5f1f7, 0x283c48, 1.45));
+    this.scene.add(new THREE.HemisphereLight(0xf2f7fa, 0x4f6370, 1.5));
     const key = this.keyLight = new THREE.DirectionalLight(0xfff3df, 1.35);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -330,7 +330,7 @@ export class StationScene {
     const routeLifts = new Set(series.flatMap(({ route }) => route.edges.map(edge => edge.facility).filter(Boolean)));
     const shafts = new Set();
     let incidentShaft;
-    const dependencyMaterial = new THREE.MeshBasicMaterial({ color: 0xff8179 });
+    const dependencyMaterial = new THREE.MeshBasicMaterial({ color: 0xec5a45 });
     const affected = new Set(opts.focus?.impact.endpoints || []);
     for (const edge of station.edges) {
       const a = positions.get(edge.from), b = positions.get(edge.to);
