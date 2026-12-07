@@ -320,3 +320,55 @@
 #lift-peek .toggle-lift:hover, .impact-wide-stats .toggle-lift:hover { background: #fdf0ee; text-decoration: none }
 .impact-wide-stats .toggle-lift { margin-inline-start: auto }
 .network-note + .lift-ranking-list { max-height: max(360px, calc(100vh - 300px)); overflow-y: auto }
+
+/* Elevators out now: live MBTA closures applied to the graph. */
+.today-tool { gap: 8px; border-color: var(--rule) }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #c9372c; box-shadow: 0 0 0 3px #c9372c22; flex: none }
+.today-tool[data-state="clear"] .live-dot { background: #12805c; box-shadow: 0 0 0 3px #12805c22 }
+.today-tool[data-state="trip"] { border-color: #e2a39c; background: #fff6f5 }
+#today-dialog { width: min(880px, calc(100% - 32px)) }
+.today-body { padding-top: 10px }
+.today-source { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; color: #4b5d64; font-size: 12.5px }
+.today-source a { display: inline-flex; align-items: center; gap: 3px; color: #047061; font-weight: 700 }
+.today-source .ico { width: 13px; height: 13px }
+.today-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--rule); border-radius: 8px; margin-bottom: 4px }
+.today-figures div { padding: 10px 13px; display: flex; flex-direction: column; gap: 1px }
+.today-figures div + div { border-left: 1px solid var(--rule) }
+.today-figures strong { font-size: 26px; line-height: 1.1; color: #132f33; font-weight: 800 }
+.today-figures div:nth-child(3) strong { color: #b3362b }
+.today-figures span { color: #4b5d64; font-size: 12px; line-height: 1.3 }
+.today-section { padding: 12px 0 4px; border-top: 1px solid var(--rule); margin-top: 10px }
+.today-section h3 { margin: 0 0 8px; color: #213a42; font-size: 13px; font-weight: 800 }
+.today-empty, .today-loading { color: #4b5d64; font-size: 13px; margin: 0 0 8px }
+.trip-list, .live-stations, .live-lifts, .live-checks { list-style: none; margin: 0; padding: 0 }
+.trip-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #edf1f2 }
+.trip-row:first-child { border-top: 0 }
+.trip-status { justify-self: start; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #e4f3ec; color: #0d6a4c }
+.trip-row[data-status="slower"] .trip-status { background: #fdf0de; color: #8a4a0b }
+.trip-row[data-status="detour"] .trip-status { background: #fdf0de; color: #8a4a0b }
+.trip-row[data-status="cut"] .trip-status, .trip-row[data-status="error"] .trip-status { background: #fbe5e2; color: #9e2a20 }
+.trip-row[data-status="none"] .trip-status { background: #eef2f3; color: #3a4d54 }
+.trip-text { font-size: 13.5px; min-width: 0 }
+.trip-text small { display: block; color: #4b5d64; font-size: 12px; margin-top: 1px }
+.trip-actions { display: flex; align-items: center; gap: 4px }
+.trip-actions .icon-button { width: 28px; height: 28px; min-width: 28px; min-height: 28px }
+.trip-actions .ico { width: 14px; height: 14px }
+#watch-trip { margin: 6px 0 4px; font-size: 13px }
+.live-stations > li { padding: 10px 0; border-top: 1px solid #edf1f2 }
+.live-stations > li:first-child { border-top: 0; padding-top: 2px }
+.live-head { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.live-head strong { font-size: 14.5px; color: #132f33 }
+.live-head .text-button, .trip-actions .text-button { display: inline-flex; align-items: center; gap: 4px; color: #047061; font-size: 12.5px; font-weight: 750; background: none; border: 0; padding: 4px 2px }
+.live-head .ico { width: 14px; height: 14px }
+.live-impact { margin: 2px 0 6px; font-size: 13px; color: #3a4d54 }
+.live-impact[data-severity="stranded"] { color: #9e2a20; font-weight: 650 }
+.live-lifts li { font-size: 13px; padding: 2px 0 2px 12px; border-left: 2px solid #e4e9eb; margin-bottom: 4px }
+.live-lifts b { color: #132f33 }
+.live-lifts small { display: block; color: #4b5d64; font-size: 12px }
+.live-flag { display: block; margin-top: 4px; padding: 6px 9px; border-radius: 6px; background: #fff4e5; color: #7a3f06; font-size: 12.5px; font-weight: 650 }
+.live-checks li { font-size: 13px; color: #3a4d54; padding: 5px 0 }
+.live-checks strong { display: inline-block; min-width: 22px; color: #132f33; font-size: 15px }
+.live-checks li[data-count="0"] { color: #6a7b81 }
+.audit-note { margin: 6px 0 4px; padding: 9px 11px; border-radius: 7px; background: #f3f6f7; color: #2f454c; font-size: 12.5px; line-height: 1.5 }
+.audit-note a { display: inline-flex; align-items: center; gap: 3px; color: #047061; font-weight: 700 }
+.audit-note .ico { width: 12px; height: 12px }

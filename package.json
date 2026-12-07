@@ -11,6 +11,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "data": "node scripts/import-feed.mjs",
+    "data:live": "node scripts/capture-live.mjs",
     "store": "node scripts/store.mjs",
     "mcp": "node scripts/mcp.mjs",
     "bench": "node scripts/benchmark.mjs",

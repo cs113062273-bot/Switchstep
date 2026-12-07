@@ -1,0 +1,292 @@
+{
+  "source": "https://performancedata.mbta.com/lamp/tableau/alerts/LAMP_RT_ALERTS.parquet",
+  "generated": "2026-12-07T13:51:25.868Z",
+  "period": [
+    "2019-02-01",
+    "2026-12-07"
+  ],
+  "alerts": 13742,
+  "onMappedLifts": 12933,
+  "strandingAlerts": 4984,
+  "judged": 4878,
+  "withOldStopIds": 106,
+  "missingStrandedPlatform": 289,
+  "namingOtherPlatforms": 175,
+  "namingNoPlatform": 59,
+  "byYear": {
+    "2019": {
+      "judged": 149,
+      "missing": 7,
+      "wrong": 4
+    },
+    "2020": {
+      "judged": 374,
+      "missing": 15,
+      "wrong": 7
+    },
+    "2021": {
+      "judged": 628,
+      "missing": 35,
+      "wrong": 23
+    },
+    "2022": {
+      "judged": 666,
+      "missing": 31,
+      "wrong": 28
+    },
+    "2023": {
+      "judged": 732,
+      "missing": 47,
+      "wrong": 33
+    },
+    "2024": {
+      "judged": 698,
+      "missing": 48,
+      "wrong": 26
+    },
+    "2025": {
+      "judged": 778,
+      "missing": 54,
+      "wrong": 16
+    },
+    "2026": {
+      "judged": 853,
+      "missing": 52,
+      "wrong": 38
+    }
+  },
+  "missingByLift": {
+    "JFK/UMass #831": {
+      "alerts": 66,
+      "otherPlatforms": 66,
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "first": "2019-10-01",
+      "last": "2026-12-06"
+    },
+    "Charles/MGH #951": {
+      "alerts": 59,
+      "otherPlatforms": 0,
+      "missing": [
+        "70073"
+      ],
+      "first": "2019-11-09",
+      "last": "2026-10-07"
+    },
+    "Wood Island #889": {
+      "alerts": 55,
+      "otherPlatforms": 55,
+      "missing": [
+        "70050"
+      ],
+      "first": "2019-11-09",
+      "last": "2026-12-02"
+    },
+    "Shawmut #954": {
+      "alerts": 34,
+      "otherPlatforms": 34,
+      "missing": [
+        "70091"
+      ],
+      "first": "2021-06-05",
+      "last": "2026-10-25"
+    },
+    "Forest Hills #841": {
+      "alerts": 34,
+      "otherPlatforms": 0,
+      "missing": [
+        "NEC-2237"
+      ],
+      "first": "2023-07-12",
+      "last": "2026-02-19"
+    },
+    "Porter #986": {
+      "alerts": 21,
+      "otherPlatforms": 0,
+      "missing": [
+        "FR-0034"
+      ],
+      "first": "2024-04-24",
+      "last": "2025-08-16"
+    },
+    "Shawmut #953": {
+      "alerts": 20,
+      "otherPlatforms": 20,
+      "missing": [
+        "70092"
+      ],
+      "first": "2019-12-16",
+      "last": "2026-02-01"
+    }
+  },
+  "examples": [
+    {
+      "id": "1022419",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-07-16",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1024432",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-07-27",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1028367",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-08-19",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1029947",
+      "lift": "831",
+      "stationName": "JFK/UMass",
+      "created": "2026-08-29",
+      "title": "JFK/UMass Elevator 831 (Ashmont branch platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "namedInstead": [
+        "70095",
+        "70096"
+      ]
+    },
+    {
+      "id": "1032109",
+      "lift": "831",
+      "stationName": "JFK/UMass",
+      "created": "2026-09-10",
+      "title": "JFK/UMass Elevator 831 (Ashmont branch platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "namedInstead": [
+        "70095",
+        "70096"
+      ]
+    },
+    {
+      "id": "1035889",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-09-30",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1036110",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-10-01",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1041076",
+      "lift": "954",
+      "stationName": "Shawmut",
+      "created": "2026-10-25",
+      "title": "Shawmut Elevator 954 (Ashmont platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70091"
+      ],
+      "namedInstead": [
+        "70092"
+      ]
+    },
+    {
+      "id": "1048506",
+      "lift": "889",
+      "stationName": "Wood Island",
+      "created": "2026-12-02",
+      "title": "Wood Island Elevator 889 (Bowdoin platform to pedestrian bridge) is unavailable due to maintenance.",
+      "missing": [
+        "70050"
+      ],
+      "namedInstead": [
+        "70049"
+      ]
+    },
+    {
+      "id": "1048936",
+      "lift": "831",
+      "stationName": "JFK/UMass",
+      "created": "2026-12-04",
+      "title": "JFK/UMass Elevator 831 (Ashmont branch platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "namedInstead": [
+        "70095",
+        "70096"
+      ]
+    },
+    {
+      "id": "1049172",
+      "lift": "831",
+      "stationName": "JFK/UMass",
+      "created": "2026-12-05",
+      "title": "JFK/UMass Elevator 831 (Ashmont branch platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "namedInstead": [
+        "70095",
+        "70096"
+      ]
+    },
+    {
+      "id": "1049367",
+      "lift": "831",
+      "stationName": "JFK/UMass",
+      "created": "2026-12-06",
+      "title": "JFK/UMass Elevator 831 (Ashmont branch platform to lobby) is unavailable due to maintenance.",
+      "missing": [
+        "70086",
+        "70085"
+      ],
+      "namedInstead": [
+        "70095",
+        "70096"
+      ]
+    }
+  ]
+}

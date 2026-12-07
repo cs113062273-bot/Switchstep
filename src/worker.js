@@ -3,7 +3,7 @@ import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { parseFeed } from './feed.js';
 import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, timetableBatches, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
 import { endpoints } from './routing.js';
-import { networkImpact, recoveryAnalysis } from './recovery.js';
+import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
@@ -15,6 +15,7 @@ let seeded;
 let networkSource;
 let networkReady;
 let loadedStatus;
+let liveStatus;
 const execute = (engine, statement, params) => {
   const result = JSON.parse(engine.execute(statement, JSON.stringify(params || {})));
   if (result.error) throw new Error(typeof result.error === 'string' ? result.error : JSON.stringify(result.error));
@@ -148,9 +149,10 @@ const tasks = {
     loadedStatus = next;
     return { at: next.at, notices };
   },
-  statusStation({ id }) {
+  statusStation({ id, live = false }) {
     seedStation(id);
-    return { at: loadedStatus.at, notices: resolveAlertSnapshot(query, id, loadedStatus.notices) };
+    const status = live ? liveStatus : loadedStatus;
+    return { at: status.at, notices: resolveAlertSnapshot(query, id, status.notices) };
   },
   async plan(payload, signal) {
     seedStation(payload.id);
@@ -161,6 +163,21 @@ const tasks = {
     return { ...result, queries: trace.log() };
   },
   search: ({ text }) => searchWaypoints(query, text),
+  // Closures in effect now, from the MBTA API or the snapshot captured at build.
+  // A station opened from the Today view applies them like an imported alert
+  // file (statusStation with live).
+  live({ at, notices, trips = [] }) {
+    const ids = snapshot.stations.map(station => station.id);
+    for (const id of new Set([...notices.map(notice => notice.station), ...trips.map(trip => trip.station)])) {
+      if (ids.includes(id)) seedStation(id);
+    }
+    liveStatus = { at, notices };
+    const trace = traced();
+    trace.run.step('Elevator closures in effect now');
+    const impact = liveImpact(trace.run, ids, notices);
+    trace.run.step('Saved trips under the closures in effect now');
+    return { ...impact, trips: checkTrips(trace.run, trips, notices), queries: trace.log() };
+  },
   network() {
     for (const station of snapshot.stations) seedStation(station.id);
     const trace = traced();

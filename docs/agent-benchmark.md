@@ -95,6 +95,55 @@ What the numbers show:
 
 How these runs were made: 2026-12-07 12:09–12:49 (UTC+8), one condition after another, qwen2.5:7b on the GPU, temperature 0, seed 7, the same prompts and scoring as the first run. Every tool call is stored with the exact text the model received, and every reply in full. When Ollama aborted a reply for repeating tokens, the question was scored as unanswered without retrying, since the same seed repeats the same output. GPU and CPU runs of the same condition differ (earlier tools: 49 on GPU, 55 on CPU), so only rows from the same run are compared.
 
+## Larger model (2026-12-07, GPU): qwen2.5:14b
+
+The current tools were run again with `qwen2.5:14b` in place of `qwen2.5:7b`: same questions, prompts, seed, temperature and scoring. A larger model is expected to do better. The benchmark uses these two sizes and stops there.
+
+| Original 100, current tools | qwen2.5:7b | **qwen2.5:14b** |
+|---|---:|---:|
+| **All questions** | 76 | **93** |
+| Blocked trips answered "no" (of 24) | 20 | **23** |
+| · claimed a route anyway | 2 | 1 |
+| Reachable trips, right time (of 24) | 17 | **22** |
+| Critical elevator (of 12) | 6 | **12** |
+| Repair choice (of 20) | 17 | 18 |
+| Essential elevators (of 20) | 16 | 18 |
+| No final answer line | 14 | 4 |
+| Unsupported claims | 3 | 2 |
+| Tool calls (errors) | 286 (131) | 1,251 (573) |
+| Median seconds per question | 1.6 | 9.4 |
+
+| Original 100, model only (no tools) | qwen2.5:7b | qwen2.5:14b |
+|---|---:|---:|
+| **All questions** | 28 | 25 |
+| Blocked trips answered "no" (of 24) | 11 | 9 |
+| · claimed a route anyway | 9 | 15 |
+| Reachable trips, right time (of 24) | 1 | 5 |
+| Critical elevator (of 12) | 0 | 0 |
+| Essential elevators (of 20) | 6 | 0 |
+| No final answer line | 20 | 32 |
+
+| Holdout 64, current tools | qwen2.5:7b | **qwen2.5:14b** |
+|---|---:|---:|
+| **All questions** | 43 | **49** |
+| Blocked trips answered "no" (of 22) | 15 | **20** |
+| · claimed a route anyway | 6 | **2** |
+| Reachable trips, right time (of 14) | 8 | 10 |
+| Which closed lifts restore (of 16) | 13 | 12 |
+| Essential elevators, leaving (of 12) | 7 | 7 |
+| No final answer line | 5 | 3 |
+| Tool calls (errors) | 149 (66) | 928 (486) |
+
+What the numbers show:
+
+- **The larger model gets 93 of 100 and 49 of 64 held out.** On the original set it answers 21 questions the 7B model missed and misses 4 the 7B model answered; 72 are right in both. On the holdout, false "yes" answers fall from 6 to 2 of 22 blocked trips. Essential elevators when leaving stay at 7 of 12 for both sizes.
+- **Size alone does not help; the graph does.** Without tools the 14B model scores 25 of 100, below the 7B model's 28, and claims a route for 15 of 24 blocked trips. With the tools it scores 93.
+- **The critical-elevator drop was the small model's.** With the same tools, 14B names the critical elevator in 12 of 12, where 7B had 6 of 12.
+- **The misses are in how the model used the tools.** The tools match the oracle on every question (`--tools-check`). Two misses repeat the 7B pattern of asking about a different trip: in #22 and #61 the model first got the right result for the named platform, then asked again for any exit (`@exit`) and reported that time. #6 received "no single lift outage blocks this trip" and answered with the trip time. #56 and #71 ended with a question back to the user after an ID error, #90 gave a time without yes or no, and #98 answered "NO" to a which-lift question.
+- **It works harder for it.** It made 1,251 tool calls against 286, with a similar share of errors (mostly a station name or wrong ID, which the error message then corrected), and took a median 9.4 s per question against 1.6 s.
+
+How this run was made: original set 2026-12-07 20:22–20:53 (UTC+8), Ollama with flash attention and an 8-bit KV cache (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`) so the 14B model and its 16,384-token context fit in the GPU's 12 GB. The holdout ran 20:53–21:16. Model only ran 21:16–21:18. Requests were retried when the Ollama runner stopped answering (2 on the original set, 9 on the holdout, where the runner was restarted twice); every question got a reply from the model. The result files carry the model name (`*-qwen2514b.json`), and `SWITCHSTEP_MODEL=qwen2.5:14b` selects the model.
+
 ## First run (2026-12-06, CPU)
 
 
@@ -136,13 +185,15 @@ What the numbers show:
 
 ## Limits
 
-One small local model, one seed, 100 questions. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
+Two local model sizes (7B, and 14B for the current tools), one seed, 100 questions plus 64 held out. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
 
 ## Files and reproduction
 
 First run: raw replies, every tool call with its arguments, and per-question scores: [model only](agent-benchmark/modelOnly.json), [raw data](agent-benchmark/rawData.json), [first tools](agent-benchmark/toolsV1.json), [current tools](agent-benchmark/toolsV2.json). Summary: [agent-benchmark.json](agent-benchmark.json).
 
 Second run: one file per condition and set in [agent-benchmark/](agent-benchmark/), named `<condition>-gpu.json` and `<condition>-holdout-gpu.json`, with full replies and the text of every tool result. Summaries: [agent-benchmark-gpu.json](agent-benchmark-gpu.json), [agent-benchmark-holdout-gpu.json](agent-benchmark-holdout-gpu.json).
+
+Larger model: the same files with `-qwen2514b` added, such as [toolsV3-gpu-qwen2514b.json](agent-benchmark/toolsV3-gpu-qwen2514b.json).
 
 ```sh
 ollama pull qwen2.5:7b
@@ -153,6 +204,8 @@ node scripts/agent-benchmark.mjs --summary
 SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --arm=toolsV3            # also toolsRepair, toolsSchema, toolsV2, modelOnly, rawData, toolsV1
 SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --arm=toolsV3 --holdout
 SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --summary [--holdout]
+# larger model: same commands with SWITCHSTEP_MODEL (flash attention and q8_0 KV cache set on ollama serve)
+SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen2.5:14b node scripts/agent-benchmark.mjs --arm=toolsV3 [--holdout]
 node scripts/agent-benchmark.mjs --tools-check [--holdout]                  # tools against the oracle, no model
 ```
 

@@ -1,5 +1,6 @@
 import { archivedScenario, dependenceCypher, getStation } from './graph.js';
 import { analyze, ANY_EXIT, recoveryWalks, routeFrontier, stationImpact } from './routing.js';
+export { ANY_EXIT };
 import { archiveDetour, recheckJourney } from './timetable.js';
 
 const MBTA_ASSISTANCE = {
@@ -127,4 +128,96 @@ export function networkImpact(query, stationIds, pace = .9) {
     }
   }
   return rows.sort((a, b) => b.cut - a.cut || b.isolated.length - a.isolated.length || a.station.localeCompare(b.station) || a.lift.localeCompare(b.lift));
+}
+
+/**
+ * Applies the elevator closures in effect now to every mapped station they
+ * touch, all closures of a station together. For each station it reports the
+ * entrance/platform connections lost, the platforms left with no step-free way
+ * in or out, and per closed lift the connections its reopening alone restores.
+ * Each alert is set against the graph: a platform the closure strands that the
+ * alert's stop list leaves out is reported, with the platforms it names instead.
+ */
+export function liveImpact(query, stationIds, notices, pace = .9) {
+  const known = new Set(stationIds);
+  const byStation = new Map();
+  const unmapped = [];
+  for (const notice of notices) {
+    if (!known.has(notice.station)) { unmapped.push({ ...notice, reason: 'station' }); continue; }
+    if (!byStation.has(notice.station)) byStation.set(notice.station, []);
+    byStation.get(notice.station).push(notice);
+  }
+  const stations = [];
+  for (const [id, own] of byStation) {
+    const base = getStation(query, id, [], pace);
+    const liftIds = new Set(base.lifts.map(lift => lift.id));
+    for (const notice of own.filter(notice => !liftIds.has(notice.lift))) unmapped.push({ ...notice, reason: 'lift' });
+    const matched = own.filter(notice => liftIds.has(notice.lift));
+    if (!matched.length) continue;
+    const closures = [...new Set(matched.map(notice => notice.lift))];
+    const now = getStation(query, id, closures, pace);
+    const before = stationImpact(base, { includeConnectivity: true });
+    const after = stationImpact(now, { includeConnectivity: true });
+    const names = new Map(base.points.map(point => [point.id, point]));
+    const stranded = [];
+    if (before.connectivity) {
+      const grid = before.connectivity, current = after.connectivity.current;
+      grid.platforms.forEach((platform, index) => {
+        const entry = grid.current.toPlatform.some(row => row[index] === '1'), exit = grid.current.toExit[index].includes('1');
+        const noEntry = entry && !current.toPlatform.some(row => row[index] === '1');
+        const noExit = exit && !current.toExit[index].includes('1');
+        if (noEntry || noExit) stranded.push({ platform, name: names.get(platform)?.name, noEntry, noExit });
+      });
+    }
+    const lifts = closures.map(lift => {
+      const row = after.lifts.find(item => item.id === lift);
+      const alert = matched.find(notice => notice.lift === lift);
+      const reopened = row?.connectivity;
+      // Platforms that get a step-free way in or out back when this lift alone reopens.
+      const frees = reopened ? stranded.filter(({ platform }) => {
+        const index = after.connectivity.platforms.indexOf(platform);
+        return reopened.toPlatform.some(cells => cells[index] === '1') || reopened.toExit[index].includes('1');
+      }).map(item => item.platform) : [];
+      const namedPlatforms = alert.stops.filter(stop => names.get(stop)?.kind === 'Platform');
+      const missing = frees.filter(platform => !alert.stops.includes(platform));
+      return {
+        lift, name: base.lifts.find(item => item.id === lift)?.name || '', alert: alert.id, title: alert.title,
+        start: alert.start, updated: alert.updated, restores: row?.impact.count || 0, frees,
+        // A stranded platform the alert's stop list leaves out: riders who filter alerts by stop are not told.
+        missing: missing.map(id => ({ id, name: names.get(id)?.name })),
+        namedInstead: missing.length ? namedPlatforms.filter(stop => !frees.includes(stop)).map(id => ({ id, name: names.get(id)?.name })) : []
+      };
+    }).sort((a, b) => b.restores - a.restores || a.lift.localeCompare(b.lift));
+    stations.push({ station: id, name: base.name, closed: closures, baseline: before.available, available: after.available,
+      lost: after.loss.count, stranded, lifts });
+  }
+  stations.sort((a, b) => b.stranded.length - a.stranded.length || b.lost - a.lost || a.name.localeCompare(b.name));
+  return { stations, unmapped };
+}
+
+/**
+ * Re-checks saved trips against the closures in effect now. A trip is ok when
+ * its usual step-free time still holds, slower when a longer route inside the
+ * station remains, detour when only another doorway still works, and cut when
+ * nothing does. `lifts` are the closed lifts on the usual route.
+ */
+export function checkTrips(query, trips, notices, pace = .9) {
+  return trips.map(trip => {
+    try {
+      const closures = [...new Set(notices.filter(notice => notice.station === trip.station).map(notice => notice.lift))];
+      const base = getStation(query, trip.station, [], pace);
+      const known = closures.filter(id => base.lifts.some(lift => lift.id === id));
+      const usual = recoveryWalks(base, trip.from, trip.to).find(option => option.kind === 'station')?.route;
+      const now = known.length ? getStation(query, trip.station, known, pace) : base;
+      const options = recoveryWalks(now, trip.from, trip.to);
+      const exact = options.find(option => option.kind === 'station')?.route;
+      const other = options.filter(option => option.kind !== 'station').sort((a, b) => a.route.seconds - b.route.seconds)[0];
+      const lifts = [...new Set((usual?.edges || []).map(edge => edge.facility).filter(id => id && known.includes(id)))];
+      const status = !usual ? 'none' : exact ? (exact.seconds > usual.seconds ? 'slower' : 'ok') : other ? 'detour' : 'cut';
+      return { ...trip, stationName: base.name, status, usualSeconds: usual?.seconds ?? null, seconds: exact?.seconds ?? null,
+        lifts, closed: known, alternative: !exact && other ? { kind: other.kind, from: other.from, to: other.to, seconds: other.route.seconds } : null };
+    } catch (error) {
+      return { ...trip, status: 'error', error: error.message };
+    }
+  });
 }

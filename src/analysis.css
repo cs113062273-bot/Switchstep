@@ -159,11 +159,11 @@ button.relation-node[aria-pressed="true"] { border-color: #057159; background: v
 .two-rides .rail-back i::after { right: 0; left: auto; transform: translateY(-50%) rotate(45deg) }
 .two-rides .rail-station-turn, .turnback .rail-station-turn { border-left: 2px solid #056a8b; padding-left: 6px }
 
-#find-dialog { width: min(545px, calc(100% - 24px)); max-height: min(690px, calc(100dvh - 32px)); overflow: hidden }
+#find-dialog { width: min(545px, calc(100% - 24px)); height: min(620px, calc(100dvh - 32px)); overflow: hidden }
 #find-dialog[open] { display: flex; flex-direction: column }
 #find-dialog .modal-head { padding: 14px 17px 10px; align-items: center }
 #find-dialog .search-input { flex: none; margin-inline: 17px }
-#find-dialog .find-results { overflow: auto; overscroll-behavior: contain; min-height: 72px; max-height: none; margin: 0; padding: 0 17px 8px; scrollbar-color: #7b909b #eaeef0 }
+#find-dialog .find-results { flex: 1; overflow: auto; overscroll-behavior: contain; min-height: 72px; max-height: none; margin: 0; padding: 0 17px 8px; scrollbar-color: #7b909b #eaeef0 }
 .find-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin: 0; padding: 8px 17px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line) }
 .find-footer kbd { color: var(--ink); font: inherit; background: #eef2f3; padding: 1px 4px; border-radius: 3px }
 .find-hit { align-items: center; gap: 10px; min-height: 42px; padding: 6px 9px; border-radius: 4px; margin: 2px 0 }

@@ -21,6 +21,7 @@
         <button type="button" data-tab data-view="evidence">Evidence</button>
       </nav>
       <div class="top-actions">
+        <button class="top-tool today-tool" id="open-today" type="button" aria-haspopup="dialog" hidden><i class="live-dot" aria-hidden="true"></i><span id="today-label">Elevators out now</span></button>
         <button class="top-tool" id="open-examples" type="button" aria-haspopup="dialog" disabled><span data-icon="examples"></span> Examples</button>
         <button class="top-tool" id="open-data" type="button" aria-haspopup="dialog" disabled><span data-icon="tools"></span> Tools</button>
       </div>
@@ -136,6 +137,10 @@
 
 
   <dialog id="scene-dialog" aria-label="Enlarged station view"></dialog>
+  <dialog id="today-dialog" class="workbench-dialog" aria-labelledby="today-title">
+    <div class="modal-head"><h2 id="today-title">Elevators out now</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close elevators out now"></button></div>
+    <div id="today-body" class="today-body"></div>
+  </dialog>
   <dialog id="examples-dialog" class="workbench-dialog" aria-labelledby="examples-title">
     <div class="modal-head"><h2 id="examples-title">Examples</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close examples"></button></div>
     <div id="cases" class="examples-grid"></div>

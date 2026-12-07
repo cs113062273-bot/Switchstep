@@ -1,0 +1,51 @@
+// Live elevator closures from the MBTA V3 API. The API allows cross-origin
+// requests without a key, so the browser reads it directly; the deployed site
+// also carries the snapshot captured at its last build as a fallback.
+export const LIVE_ALERTS_URL = 'https://api-v3.mbta.com/alerts?filter[activity]=USING_WHEELCHAIR';
+export const LIVE_ALERTS_PAGE = 'https://www.mbta.com/accessibility/elevators';
+
+const seconds = value => value ? Math.floor(Date.parse(value) / 1000) : null;
+
+/**
+ * Elevator closures in effect at `at` (Unix seconds), one row per closed
+ * elevator. `stops` keeps the platform and doorway ids the alert names, so the
+ * graph can be compared with what the alert says the closure affects.
+ */
+export function parseLiveAlerts(json, at = Math.floor(Date.now() / 1000)) {
+  if (!Array.isArray(json?.data)) throw new Error('The MBTA alert response has no data.');
+  const notices = [];
+  for (const alert of json.data) {
+    const a = alert.attributes || {};
+    if (a.effect !== 'ELEVATOR_CLOSURE') continue;
+    const periods = a.active_period || [];
+    const active = !periods.length || periods.some(period => (seconds(period.start) ?? 0) <= at && (seconds(period.end) ?? Infinity) > at);
+    if (!active) continue;
+    const entities = a.informed_entity || [];
+    const lifts = [...new Set(entities.map(entity => entity.facility).filter(Boolean).map(String))];
+    for (const lift of lifts) {
+      const own = entities.filter(entity => String(entity.facility) === lift);
+      notices.push({
+        id: String(alert.id), lift,
+        station: own.map(entity => entity.stop).find(stop => stop?.startsWith('place-')) || '',
+        stops: [...new Set(own.map(entity => entity.stop).filter(stop => stop && !stop.startsWith('place-')))],
+        title: a.header || '', guidance: a.description || '',
+        start: seconds(periods[0]?.start) ?? seconds(a.created_at), updated: seconds(a.updated_at) ?? seconds(a.created_at)
+      });
+    }
+  }
+  return { at, notices };
+}
+
+export async function fetchLiveAlerts(fallbackUrl, fetcher = fetch) {
+  try {
+    const response = await fetcher(LIVE_ALERTS_URL, { headers: { accept: 'application/vnd.api+json' } });
+    if (!response.ok) throw new Error(`MBTA API ${response.status}`);
+    return { ...parseLiveAlerts(await response.json()), live: true };
+  } catch (error) {
+    if (!fallbackUrl) throw error;
+    const response = await fetcher(fallbackUrl);
+    if (!response.ok) throw error;
+    const saved = await response.json();
+    return { ...parseLiveAlerts(saved.response, saved.at), live: false, reason: error.message };
+  }
+}

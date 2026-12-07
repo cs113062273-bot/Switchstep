@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -459,8 +460,43 @@ try {
     }
     await page.close();
   }
+  // Elevators out now: the MBTA API is answered with the recorded fixture so the
+  // figures are fixed, then refused so the deployed snapshot takes over.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(20_000);
+    watch(page);
+    const fixture = readFileSync(new URL('../test/live-alerts.fixture.json', import.meta.url), 'utf8');
+    await page.route('https://api-v3.mbta.com/**', route => route.fulfill({ status: 200, contentType: 'application/vnd.api+json', body: fixture }));
+    await page.goto(base);
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    const today = page.locator('#open-today');
+    await today.waitFor();
+    assert.equal(await page.locator('#today-label').innerText(), '3 elevators out now');
+    await today.click();
+    const body = page.locator('#today-body');
+    await body.locator('.live-stations').waitFor();
+    assert.match(await body.locator('.today-source').innerText(), /Live from the MBTA API/);
+    const flag = await body.locator('.live-flag').first().innerText();
+    assert.match(flag, /lists Braintree[\s\S]*leaves out[\s\S]*Ashmont[\s\S]*#831/);
+    assert.match(await body.innerText(), /outside the mapped pathways|Salem/);
+    await body.locator('[data-live-open="place-jfk"]').click();
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    assert.equal(await page.locator('#station-title').innerText(), 'JFK/UMass');
+    assert.match(await page.locator('#summary').innerText(), /Live MBTA closures/i);
+    await page.screenshot({ path: fileURLToPath(new URL('20-live-jfk.png', screenshots)) });
+    await page.unroute('https://api-v3.mbta.com/**');
+    await page.route('https://api-v3.mbta.com/**', route => route.abort());
+    await page.reload();
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await today.waitFor();
+    assert.match(await page.locator('#today-label').innerText(), /^\d+ elevators? out at last update$/);
+    await today.click();
+    assert.match(await body.locator('.today-source').innerText(), /Snapshot from the last update/);
+    await page.close();
+  }
   assert.deepEqual(failures, []);
-  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection.');
+  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, and the live elevator view with its snapshot fallback.');
 } finally {
   await browser.close();
 }

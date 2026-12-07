@@ -79,7 +79,7 @@ for (const station of listed) {
         // No replay for this outage: the failure view itself is what to review.
         await page.screenshot({ path: `${out}/${station.id}-1-failure.png` });
         row.shots.push({ file: `${station.id}-1-failure.png`, label: 'Failure (no replay)', summary: await text('#summary'), story: await underStory(`${station.id}-1-failure-under.png`) });
-      } else
+      } else {
       for (const [index, phase] of ['approach', 'outage', 'detour', 'backup'].entries()) {
         const step = page.locator(`[data-replay-step="${phase}"]`);
         if (!(await step.isVisible().catch(() => false))) {
@@ -99,6 +99,7 @@ for (const station of listed) {
         await page.screenshot({ path: `${out}/${station.id}-5-result.png` });
         row.shots.push({ file: `${station.id}-5-result.png`, label: 'result', summary: await text('#summary'), story: await underStory(`${station.id}-5-result-under.png`) });
       } else row.shots.push({ label: 'result', missing: 'result card did not appear' });
+      }
     }
   } catch (error) {
     row.error = error.message.split('\n')[0];

@@ -6,6 +6,7 @@ import './workbench.css';
 import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT, backupRoute, modelAvailable, sharedRoute } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
+import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from './live.js';
 import { serviceClock } from './timetable.js';
 import { connectivityMatrix, directions, frontierChart, html, railDiagram, relationRows, stationRouteDiagram } from './analysis-ui.js';
 
@@ -96,6 +97,8 @@ let result;
 let activeFailure;
 let archivedNotice;
 let statusSnapshot;
+let liveStatus = null;
+let liveLoading = null;
 let railResult;
 let railStatus = '';
 let railChoice = 'modeled';
@@ -215,7 +218,7 @@ function showJourneyContext() {
     ? compactLift(liftMap.get(activeFailure.facility)) : '#' + activeFailure.facility);
   const asOf = statusSnapshot && ` · ${noticeDate(statusSnapshot.at)} ET`;
   $('outage-value').textContent = archivedNotice ? `Archived notice · #${archivedNotice.lift} · ${archiveDay.format(archivedNotice.start * 1000)}` :
-    statusSnapshot ? `Imported alerts · ${closed.size} closed${asOf}` :
+    statusSnapshot ? `${statusSnapshot.live ? 'Live MBTA alerts' : 'Imported alerts'} · ${closed.size} closed${asOf}` :
       failure ? `Surprise failure · ${failure}${closed.size ? ` · ${closed.size} already closed` : ''}` :
         ids.length ? `Simulated · ${ids.length > 2 ? ids.length + ' lifts closed' : ids.join(' / ') + ' closed'}` :
           station ? 'No outages applied' : '—';
@@ -379,7 +382,8 @@ function showStatusSnapshot() {
   panel.hidden = !statusSnapshot;
   if (!statusSnapshot) return;
   const count = new Set(statusSnapshot.notices.map(notice => notice.lift)).size;
-  panel.textContent = `${noticeDate(statusSnapshot.at)} ET · ${count ? count + (count === 1 ? ' reported closure' : ' reported closures') : 'No matching closures in this file'}`;
+  $('outage-mode').querySelector('[value=snapshot]').textContent = statusSnapshot.live ? 'Live MBTA alerts' : 'Imported MBTA alerts';
+  panel.textContent = `${statusSnapshot.live ? 'Live · ' : ''}${noticeDate(statusSnapshot.at)} ET · ${count ? count + (count === 1 ? ' reported closure' : ' reported closures') : 'No matching closures here'}`;
 }
 
 function routeSignature(route) {
@@ -504,9 +508,9 @@ async function selectStation(id, preferred = {}, key = `station:${id}`, reset = 
       archivedNotice = recorded.selected;
       closed = new Set(recorded.closed);
     } else if (statusSnapshot && !saved) {
-      const status = await workerCall('statusStation', { id }, [], signal);
+      const status = await workerCall('statusStation', { id, live: Boolean(statusSnapshot.live) }, [], signal);
       if (version !== stationVersion) return;
-      statusSnapshot = status;
+      statusSnapshot = { ...status, live: statusSnapshot.live };
       closed = new Set(status.notices.map(notice => notice.lift));
     }
     inspectedLift = liftMap.has(configuration.inspectedLift) ? configuration.inspectedLift : '';
@@ -662,7 +666,7 @@ function showSummary() {
   const failure = activeFailure;
   const recommendation = backupRoute(result, failure);
   const route = selectedRailPlan();
-  const closureLabel = archivedNotice ? 'Recorded outage' : failure ? 'Simulated outage' : closed.size ? 'Simulated closures' : 'Step-free transfer';
+  const closureLabel = archivedNotice ? 'Recorded outage' : failure ? 'Simulated outage' : statusSnapshot && closed.size ? (statusSnapshot.live ? 'Live MBTA closures' : 'Imported MBTA closures') : closed.size ? 'Simulated closures' : 'Step-free transfer';
   let content = '';
   let action = '';
   if (failure) {
@@ -1420,8 +1424,8 @@ function showEvidence() {
       ${blocked ? `<p>${html(blocked.blockedName)}</p><code>wheelchair_boarding = ${html(blocked.wheelchairBoarding)}</code>` :
         `<p>${html([...closed].map(liftText).join(' · ') || 'No lift closure in this record.')}</p>`}
       ${!conflicts.length ? `<p>${html(noticeDate(archivedNotice.start))}–${html(noticeDate(archivedNotice.end))} ET</p>` : ''}
-    </article>` : statusSnapshot ? `<article class="evidence-source"><small>Imported MBTA alerts</small><h3>${html(noticeDate(statusSnapshot.at))} ET</h3>
-      ${statusSnapshot.notices.length ? `<ul>${statusSnapshot.notices.map(notice => `<li><b>#${html(notice.lift)}</b> · ${html(notice.title)}</li>`).join('')}</ul>` : '<p>No matching closures in this file.</p>'}
+    </article>` : statusSnapshot ? `<article class="evidence-source"><small>${statusSnapshot.live ? 'Live MBTA alerts' : 'Imported MBTA alerts'}</small><h3>${html(noticeDate(statusSnapshot.at))} ET</h3>
+      ${statusSnapshot.notices.length ? `<ul>${statusSnapshot.notices.map(notice => `<li><b>#${html(notice.lift)}</b> · ${html(notice.title)}</li>`).join('')}</ul>` : '<p>No matching closures at this station.</p>'}
     </article>` : '';
   const subject = `<section class="evidence-context" aria-label="Evidence subject">
     ${route ? `<h3>${html(label)}</h3><p>${html(name(from))} → ${html(name(route.end))} · ${timeText(route.seconds)}</p>
@@ -1716,12 +1720,28 @@ function showReplayControls() {
   story.hidden = !replayPhase;
   story.classList.toggle('result', ending);
   story.classList.toggle('negative', ending && backup == null);
+  story.classList.toggle('neutral', ending && saved != null && saved <= 0);
   story.innerHTML = ending
     ? saved > 0 ? `<strong>${timeText(saved)} saved</strong><span>Detour ${timeText(failure.seconds)} · backup ${timeText(backup)}</span>`
+      : saved != null ? `<strong>No time saved</strong><span>Detour ${timeText(failure.seconds)} · backup ${timeText(backup)}</span>`
       : backup == null ? `<strong>No step-free backup</strong><span>${failure.seconds == null
         ? `GTFS maps no way around ${lift}` : `Detour ${timeText(failure.seconds)} · no route avoids ${lift}`}</span>`
-      : `<strong>${html(chapter[2])}</strong><span>${failure.seconds == null ? `No step-free detour from ${lift}` : 'Detour vs backup'}</span>`
+      : `<strong>${timeText(backup)}</strong><span>${alternate ? `via ${html(doorway)}` : 'backup route'}</span><span>${failure.seconds == null
+        ? `No step-free detour from ${lift}` : `Detour ${timeText(failure.seconds)}`}</span>`
     : `<b>${current + 1}/${chapters.length}</b> ${html(chapter[0])}${chapter[2] ? ` <span>· ${html(chapter[2])}</span>` : ''}`;
+  // Bottom-right, unless the card would cover a label in the scene: then bottom-left.
+  story.classList.remove('left');
+  const covers = () => {
+    const card = story.getBoundingClientRect();
+    return [...$('scene-pins').children].some(pin => {
+      const box = pin.getBoundingClientRect();
+      return !pin.hidden && box.width && box.left < card.right && box.right > card.left && box.top < card.bottom && box.bottom > card.top;
+    });
+  };
+  if (!story.hidden && covers()) {
+    story.classList.add('left');
+    if (covers()) story.classList.remove('left');
+  }
   if (arrived) {
     const summary = $('summary');
     summary.classList.remove('result-arrived');
@@ -1854,7 +1874,7 @@ function exportBrief() {
       `- Excluded pathway ${item.pathway}, elevator #${item.facility} · ${item.blockedStop ? `${item.blockedStop} has wheelchair_boarding=${item.wheelchairBoarding}` : `reverse lift ID #${item.opposingFacility}`}`), '');
   }
   if (statusSnapshot) {
-    lines.push(`## MBTA alert snapshot · ${noticeDate(statusSnapshot.at)} ET`, '',
+    lines.push(`## ${statusSnapshot.live ? 'Live MBTA alerts' : 'MBTA alert snapshot'} · ${noticeDate(statusSnapshot.at)} ET`, '',
       ...statusSnapshot.notices.map(notice => `- #${notice.id} · elevator #${notice.lift} · ${notice.title}`), '');
   }
   if (sample && !statusSnapshot) lines.push(`Scenario: ${scenarioUrl()}`, '');
@@ -1915,7 +1935,22 @@ function matchesLocation(hit, query) {
   const stationName = stations.find(item => item.id === hit.station)?.name || '';
   const candidates = words(`${hit.title} ${stationName}`);
   const terms = words(query);
-  return terms.length > 0 && terms.every(term => candidates.some(word => word.startsWith(term)));
+  return terms.length > 0 && terms.every(term => candidates.some(word => word.startsWith(term) || nearWord(term, word)));
+}
+// A misspelt term (one edit up to six letters, two from seven) still matches a word
+// or the start of one, so the hybrid search's typo-tolerant hits are kept.
+function nearWord(term, word) {
+  if (term.length < 4) return false;
+  const limit = term.length < 7 ? 1 : 2;
+  let row = Array.from({ length: word.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= term.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= word.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (term[i - 1] === word[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return Math.min(...row.slice(Math.max(1, term.length - limit))) <= limit;
 }
 
 function showHits(hits, query = '', preserveSelection = false) {
@@ -2510,6 +2545,157 @@ $('import-file').onchange = async event => {
 };
 new ResizeObserver(showElapsed).observe($('chart'));
 
+// ---------------------------------------------------------------- today
+// Elevator closures in effect now, read from the MBTA API when the page opens
+// (or the snapshot captured at the last deploy), applied to every mapped
+// station in Relate, and the rider's saved trips re-checked against them.
+const TRIPS_KEY = 'switchstep:trips';
+const STALE_DAYS = 30;
+function savedTrips() {
+  try { return JSON.parse(localStorage.getItem(TRIPS_KEY)) || []; } catch { return []; }
+}
+function storeTrips(trips) {
+  try { localStorage.setItem(TRIPS_KEY, JSON.stringify(trips.slice(0, 8))); } catch { /* private mode: trips last for this visit */ }
+}
+const days = seconds => Math.max(0, Math.floor(seconds / 86400));
+const dayText = n => n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`;
+
+function loadLive(force = false) {
+  if (!sample) return Promise.resolve(null);
+  if (liveLoading && !force) return liveLoading;
+  const request = (async () => {
+    const fallback = new URL(`${import.meta.env.BASE_URL}data/live-alerts.json`, document.baseURI).href;
+    const auditUrl = new URL(`${import.meta.env.BASE_URL}data/alert-audit.json`, document.baseURI).href;
+    const [status, audit] = await Promise.all([fetchLiveAlerts(fallback), fetch(auditUrl).then(response => response.ok ? response.json() : null).catch(() => null)]);
+    const result = await workerCall('live', { at: status.at, notices: status.notices, trips: savedTrips() });
+    if (liveLoading === request) {
+      liveStatus = { ...status, result, audit };
+      showTodayButton();
+      if ($('today-dialog').open) showToday();
+    }
+    return liveStatus;
+  })();
+  liveLoading = request;
+  request.catch(() => { if (liveLoading === request) liveLoading = null; });
+  return request;
+}
+
+function showTodayButton() {
+  const button = $('open-today');
+  button.hidden = !sample;
+  if (!liveStatus) return;
+  const count = new Set(liveStatus.notices.map(notice => notice.lift)).size;
+  $('today-label').textContent = `${count} elevator${count === 1 ? '' : 's'} out ${liveStatus.live ? 'now' : 'at last update'}`;
+  button.dataset.state = liveStatus.result.trips.some(trip => ['cut', 'detour'].includes(trip.status)) ? 'trip' : count ? 'out' : 'clear';
+}
+
+function tripRow(trip, index) {
+  const label = { ok: 'Step-free as usual', slower: 'Slower today', detour: 'Detour needed', cut: 'No step-free route', none: 'No usual step-free route', error: 'Check failed' }[trip.status];
+  const place = id => html(trip.names?.[id] || id);
+  const detail = trip.status === 'error' ? html(trip.error) :
+    trip.status === 'slower' ? `${timeText(trip.seconds)} instead of ${timeText(trip.usualSeconds)}` :
+      trip.status === 'detour' ? `Use ${place(trip.alternative.kind === 'entrance' ? trip.alternative.from : trip.alternative.to)} instead · ${timeText(trip.alternative.seconds)}` :
+        trip.status === 'ok' ? timeText(trip.usualSeconds) : '';
+  return `<li class="trip-row" data-status="${trip.status}">
+    <span class="trip-status">${label}</span>
+    <span class="trip-text"><strong>${html(trip.stationName || trip.station)}</strong> · ${place(trip.from)} → ${place(trip.to)}
+      <small>${trip.lifts?.length ? `${trip.lifts.map(id => '#' + html(id)).join(', ')} out on the usual route · ` : ''}${detail}</small></span>
+    <span class="trip-actions"><button type="button" class="text-button" data-live-open="${html(trip.station)}" data-from="${html(trip.from)}" data-to="${html(trip.to)}">Open</button>
+    <button type="button" class="icon-button" data-trip-remove="${index}" aria-label="Stop watching this trip">${icon('close')}</button></span>
+  </li>`;
+}
+
+function showToday() {
+  const panel = $('today-body');
+  if (!liveStatus) {
+    panel.innerHTML = '<p role="status" class="today-loading">Reading MBTA elevator alerts…</p>';
+    return;
+  }
+  const { result, at, live, notices } = liveStatus;
+  const out = new Set(notices.map(notice => notice.lift)).size;
+  const stranded = result.stations.reduce((sum, row) => sum + row.stranded.length, 0);
+  const lost = result.stations.reduce((sum, row) => sum + row.lost, 0);
+  const mismatched = result.stations.flatMap(row => row.lifts.filter(lift => lift.missing.length).map(lift => ({ ...lift, station: row })));
+  const stale = notices.filter(notice => days(at - notice.updated) >= STALE_DAYS);
+  const current = station && sample ? getSelection() : null;
+  const watching = savedTrips();
+  const canWatch = current && !watching.some(trip => trip.station === station.id && trip.from === current.from && trip.to === current.to);
+  const pointLabel = (row, id) => html(row.stranded.find(item => item.platform === id)?.name || id);
+  panel.innerHTML = `
+    <p class="today-source">${live ? `<i class="live-dot" aria-hidden="true"></i> Live from the MBTA API · read ${html(noticeDate(at))} ET`
+      : `Snapshot from the last update · ${html(noticeDate(at))} ET · the MBTA API could not be reached`}
+      · <a href="${LIVE_ALERTS_PAGE}" target="_blank" rel="noopener">MBTA elevator status ${icon('external')}</a></p>
+    <div class="today-figures">
+      <div><strong>${out}</strong><span>elevators out</span></div>
+      <div><strong>${result.stations.length}</strong><span>mapped stations affected</span></div>
+      <div><strong>${stranded}</strong><span>platforms with no step-free way in or out</span></div>
+      <div><strong>${lost}</strong><span>entrance–platform connections lost</span></div>
+    </div>
+    <section class="today-section">
+      <h3>Your trips</h3>
+      ${result.trips.length ? `<ul class="trip-list">${result.trips.map(tripRow).join('')}</ul>` : '<p class="today-empty">Watch a trip you take often and it is re-checked against these closures every time you open Switchstep. Trips stay in this browser.</p>'}
+      ${canWatch ? `<button type="button" class="button subtle" id="watch-trip">Watch ${html(station.name)} · ${html(pointName(current.from))} → ${html(pointName(current.to))}</button>` : ''}
+    </section>
+    <section class="today-section">
+      <h3>Stations affected, in Relate</h3>
+      <ul class="live-stations">${result.stations.map(row => `<li>
+        <div class="live-head"><strong>${html(row.name)}</strong>
+          <button type="button" class="text-button" data-live-open="${html(row.station)}" data-to="${html(row.stranded[0]?.platform || '')}">Open with today's closures ${icon('arrow')}</button></div>
+        <p class="live-impact" data-severity="${row.stranded.length ? 'stranded' : row.lost ? 'lost' : 'none'}">${row.stranded.length
+          ? `No step-free way ${row.stranded.every(item => item.noEntry && item.noExit) ? 'in or out' : 'in or out of part'} at ${row.stranded.map(item => html(item.name)).join(', ')}`
+          : row.lost ? 'Every platform keeps a step-free route; some doorways lose theirs' : 'No connection lost: other elevators cover it'}
+          · ${row.lost} of ${row.baseline} connections lost</p>
+        <ul class="live-lifts">${row.lifts.map(lift => `<li><b>#${html(lift.lift)}</b> ${html(lift.name)}
+          <small>out ${dayText(days(at - lift.start))}${days(at - lift.updated) >= STALE_DAYS ? (lift.updated - lift.start < 3600 ? ' · alert unchanged since it was posted' : ` · alert not updated for ${dayText(days(at - lift.updated))}`) : ''}${lift.restores ? ` · reopening it restores ${lift.restores}` : ''}</small>
+          ${lift.missing.length ? `<span class="live-flag">${lift.namedInstead.length ? `The alert lists ${lift.namedInstead.map(item => html(item.name)).join(', ')}, which ${lift.namedInstead.length === 1 ? 'keeps' : 'keep'} a step-free route. ` : ''}It leaves out ${lift.missing.map(item => pointLabel(row, item.id)).join(', ')}: MBTA's own pathways give ${lift.missing.length === 1 ? 'that platform' : 'those platforms'} no step-free way in or out while #${html(lift.lift)} is closed.</span>` : ''}</li>`).join('')}</ul>
+      </li>`).join('') || '<li class="today-empty">No closure touches a mapped station.</li>'}</ul>
+    </section>
+    <section class="today-section">
+      <h3>Checks on the alert data</h3>
+      <ul class="live-checks">
+        <li data-count="${mismatched.length}"><strong>${mismatched.length}</strong> ${mismatched.length === 1 ? 'alert leaves' : 'alerts leave'} out a platform the closure strands${mismatched.length ? `: ${mismatched.map(item => `${html(item.station.name)} #${html(item.lift)}`).join(', ')}. Riders who follow alerts for that stop are not told.` : '.'}</li>
+        <li data-count="${stale.length}"><strong>${stale.length}</strong> ${stale.length === 1 ? 'alert has' : 'alerts have'} not been updated for ${STALE_DAYS} days or more${stale.length ? `: ${stale.map(notice => `${html(notice.title.replace(/ is unavailable.*$/, ''))} (${dayText(days(at - notice.updated))})`).join('; ')}` : '.'}</li>
+        <li data-count="${result.unmapped.length}"><strong>${result.unmapped.length}</strong> ${result.unmapped.length === 1 ? 'closure is' : 'closures are'} outside the mapped pathways${result.unmapped.length ? `: ${result.unmapped.map(notice => html(notice.title.replace(/ \(.*$| is unavailable.*$/, ''))).join('; ')}` : '.'}</li>
+      </ul>
+      ${liveStatus.audit ? `<p class="audit-note">Since ${html(liveStatus.audit.period[0].slice(0, 4))}, <strong>${liveStatus.audit.missingStrandedPlatform} of ${liveStatus.audit.judged.toLocaleString('en-US')}</strong> recorded MBTA elevator alerts that strand a platform left that platform out, all at ${liveStatus.audit.lifts} elevators: ${liveStatus.audit.top.map(item => `${html(item.name)} (${item.alerts}, ${item.first.slice(0, 4)}–${item.last.slice(0, 4)})`).join(', ')}. <a href="https://github.com/cs113062273-bot/Switchstep/blob/main/docs/alert-audit.md" target="_blank" rel="noopener">Alert audit ${icon('external')}</a></p>` : ''}
+    </section>`;
+}
+
+async function openLive(id, from, to) {
+  if (!liveStatus) return;
+  $('today-dialog').close();
+  selectedCase = -1;
+  statusSnapshot = { at: liveStatus.at, notices: [], live: true };
+  await selectStation(id, { from: from || undefined, to: to || undefined, followSnapshot: true }, `live:${id}:${from || ''}:${to || ''}`, true);
+}
+
+$('open-today').onclick = () => {
+  showToday();
+  $('today-dialog').showModal();
+  loadLive().catch(error => {
+    $('today-body').innerHTML = `<p class="settings-error" role="alert">MBTA elevator alerts could not be read: ${html(error.message)}</p>`;
+  });
+};
+$('today-body').onclick = event => {
+  const open = event.target.closest('[data-live-open]');
+  if (open) {
+    openLive(open.dataset.liveOpen, open.dataset.from, open.dataset.to).catch(reportError);
+    return;
+  }
+  const remove = event.target.closest('[data-trip-remove]');
+  if (remove) {
+    storeTrips(savedTrips().filter((_, index) => index !== Number(remove.dataset.tripRemove)));
+    loadLive(true).catch(reportError);
+    return;
+  }
+  if (event.target.closest('#watch-trip') && station) {
+    const { from, to } = getSelection();
+    const names = { [from]: pointName(from), [to]: pointName(to) };
+    storeTrips([...savedTrips(), { station: station.id, from, to, names }]);
+    loadLive(true).catch(reportError);
+  }
+};
+
 async function start() {
   const url = new URL(`${import.meta.env.BASE_URL}data/mbta.json`, document.baseURI).href;
   const archiveUrl = new URL(`${import.meta.env.BASE_URL}data/mbta-alerts.json`, document.baseURI).href;
@@ -2534,6 +2720,11 @@ async function start() {
     selectedCase = 0;
     await selectStation(exampleRoutes[0].station, { ...exampleRoutes[0], ...defaultRouting }, 'case:0');
   }
+  showTodayButton();
+  loadLive().then(status => {
+    const trips = status?.result.trips.filter(trip => ['cut', 'detour', 'slower'].includes(trip.status)) || [];
+    if (trips.length) setNotice(`${trips.length === 1 ? 'One of your saved trips is' : `${trips.length} of your saved trips are`} affected by an elevator out today. Open “Elevators out now”.`);
+  }).catch(() => { /* the Today button keeps offering a retry */ });
 }
 start().catch(error => {
   engineStatus('Relate startup issue');

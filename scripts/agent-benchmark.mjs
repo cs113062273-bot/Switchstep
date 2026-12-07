@@ -42,7 +42,9 @@ const ORIGINAL_SEED = 20261210;
 const HOLDOUT = process.argv.includes('--holdout');
 const SEED = HOLDOUT ? 20261207 : ORIGINAL_SEED;
 // GPU runs are kept apart from the CPU runs so no comparison mixes hardware.
-const suffix = (HOLDOUT ? '-holdout' : '') + (process.env.SWITCHSTEP_GPU === '1' ? '-gpu' : '');
+const suffix = (HOLDOUT ? '-holdout' : '') + (process.env.SWITCHSTEP_GPU === '1' ? '-gpu' : '')
+// Other models get their own files, so the qwen2.5:7b runs are never resumed or overwritten.
+  + (MODEL === 'qwen2.5:7b' ? '' : '-' + MODEL.replace(/[^a-z0-9]+/gi, ''));
 const ARMS = ['modelOnly', 'rawData', 'toolsV1', 'toolsV2', 'toolsSchema', 'toolsRepair', 'toolsV3'];
 const root = new URL('../', import.meta.url);
 const snapshot = JSON.parse(readFileSync(new URL('public/data/mbta.json', root), 'utf8'));
