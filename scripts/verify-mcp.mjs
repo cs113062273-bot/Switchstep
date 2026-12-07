@@ -55,6 +55,24 @@ try {
   assert(conflict.notice.conflicts.some(row => row.facility === '976' && row.pathway === 'coecl-016'));
   assert.match(conflict.assistance.alerts, /mbta\.com/);
   console.log('Copley: conflicting archived advisory and GTFS records exposed with assistance links.');
+
+  // Live closures change every day, so this checks consistency, not figures.
+  const now = await call('elevators_out_now', {});
+  assert.match(now.source, /^(MBTA V3 API|Snapshot)/);
+  assert(now.elevatorsOut >= now.stations.reduce((sum, row) => sum + row.closed.length, 0));
+  for (const row of now.stations) for (const lift of row.lifts)
+    assert(lift.reopeningFreesPlatforms.every(id => row.strandedPlatforms.some(item => item.platform === id)));
+  const usual = await call('check_trip_now', { station: 'place-bway', from: 'Broadway', to: 'Alewife' });
+  assert.equal(usual.station, 'place-brdwy');
+  assert.match(usual.answer, /step-free|doorway|GTFS/i);
+  // "place-asmn" is a prefix of Ashmont's ID, but the doorway, platform and
+  // lifts are Assembly's: a guessed station must hold the whole trip.
+  const assembly = await call('plan_step_free_transfer', { station: 'place-asmn', from: 'Revolution Dr', to: 'Oak Grove', closed: ['717', '718', '719'] });
+  assert.equal(assembly.station, 'place-astao');
+  assert.equal(assembly.status, 'UNREACHABLE');
+  const exit = await call('plan_step_free_transfer', { station: 'Orient Heights', from: '15879', to: '@exit', closed: ['715'] });
+  assert(exit.exit?.id && exit.answer.includes(exit.exit.name));
+  console.log(`Elevators out now: ${now.elevatorsOut} closures, ${now.stations.length} mapped stations; a trip given a made-up station ID is read as Broadway and checked (${usual.status}); a prefix of Ashmont's ID with Assembly's doorway, platform and lifts is read as Assembly; @exit names the exit it chose (${exit.exit.name}).`);
 } finally {
   await client.close();
 }

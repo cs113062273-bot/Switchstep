@@ -9,6 +9,13 @@
 //                repair or other-situation times in plan_step_free_transfer)
 //   toolsRepair - toolsSchema plus plan_after_repair
 //   toolsV3    - toolsRepair plus choose_lift_repair and list_essential_lifts
+//   toolsV4    - (commit 04d3a24) the toolsV3 tools with input reading: a made-up station ID
+//                or a loose place name is read when only one station or place
+//                fits, and each reading is reported (inputReadAs)
+//   toolsV5    - (commit ba1505a) toolsV4 where a guessed station must hold the trip's
+//                places and closed lifts, and an @exit answer names the exit it chose
+// toolsSchema, toolsRepair and toolsV3 run the server of commit 85348c0, the
+// one their published results used.
 // --holdout builds a second set (seed 20261207) with new wording and new
 // structures: leaving a station (platform to exit), three closures, trips no
 // repair can restore, and which closed elevators each restore a trip (a list,
@@ -37,15 +44,20 @@ const OLLAMA = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
 const GPU = process.env.SWITCHSTEP_GPU === '1';
 const MAX_STEPS = 10;
 const MAX_TOKENS = 768;
+const THINKS = /^qwen3/i.test(MODEL);
+const NUM_GPU = Number(process.env.SWITCHSTEP_NUM_GPU) || 99;
 const MAX_EDGES = 260;
 const ORIGINAL_SEED = 20261210;
-const HOLDOUT = process.argv.includes('--holdout');
-const SEED = HOLDOUT ? 20261207 : ORIGINAL_SEED;
+// --fresh=SEED draws a new set with the holdout's structures and wording from
+// another seed, for a change designed after both published sets were seen.
+const FRESH = Number(process.argv.find(arg => arg.startsWith('--fresh='))?.slice(8)) || 0;
+const HOLDOUT = process.argv.includes('--holdout') || !!FRESH;
+const SEED = FRESH || (HOLDOUT ? 20261207 : ORIGINAL_SEED);
 // GPU runs are kept apart from the CPU runs so no comparison mixes hardware.
-const suffix = (HOLDOUT ? '-holdout' : '') + (process.env.SWITCHSTEP_GPU === '1' ? '-gpu' : '')
+const suffix = (FRESH ? `-fresh${FRESH}` : HOLDOUT ? '-holdout' : '') + (process.env.SWITCHSTEP_GPU === '1' ? '-gpu' : '')
 // Other models get their own files, so the qwen2.5:7b runs are never resumed or overwritten.
   + (MODEL === 'qwen2.5:7b' ? '' : '-' + MODEL.replace(/[^a-z0-9]+/gi, ''));
-const ARMS = ['modelOnly', 'rawData', 'toolsV1', 'toolsV2', 'toolsSchema', 'toolsRepair', 'toolsV3'];
+const ARMS = ['modelOnly', 'rawData', 'toolsV1', 'toolsV2', 'toolsSchema', 'toolsRepair', 'toolsV3', 'toolsV4', 'toolsV5'];
 const root = new URL('../', import.meta.url);
 const snapshot = JSON.parse(readFileSync(new URL('public/data/mbta.json', root), 'utf8'));
 const runs = new URL('docs/agent-benchmark/', root);
@@ -360,8 +372,11 @@ async function chat(messages, tools) {
     try {
       const response = await fetch(`${OLLAMA}/api/chat`, {
         method: 'POST',
-        body: JSON.stringify({ model: MODEL, messages, tools, stream: false,
-          options: { temperature: 0, num_ctx: 16384, seed: 7, num_predict: MAX_TOKENS, num_gpu: GPU ? 99 : 0 } }),
+        // Qwen3 models answer without their thinking mode, so every model gets
+        // the same reply budget. SWITCHSTEP_NUM_GPU offloads only some layers
+        // when a model is larger than GPU memory.
+        body: JSON.stringify({ model: MODEL, messages, tools, stream: false, ...(THINKS ? { think: false } : {}),
+          options: { temperature: 0, num_ctx: 16384, seed: 7, num_predict: MAX_TOKENS, num_gpu: GPU ? NUM_GPU : 0 } }),
         signal: AbortSignal.timeout(1_800_000)
       });
       if (response.ok) return (await response.json()).message;
@@ -540,7 +555,7 @@ let mcpServer = null;
 if (arm.startsWith('tools')) {
   let server = fileURLToPath(new URL('scripts/mcp.mjs', root));
   mcpServer = 'scripts/mcp.mjs';
-  const pinned = { toolsV1: '334ee0d', toolsV2: 'e830ddd' }[arm];
+  const pinned = { toolsV1: '334ee0d', toolsV2: 'e830ddd', toolsSchema: '85348c0', toolsRepair: '85348c0', toolsV3: '85348c0', toolsV4: '04d3a24', toolsV5: 'ba1505a' }[arm];
   if (pinned) {
     server = fileURLToPath(new URL(`scripts/.mcp-${pinned}.mjs`, root));
     writeFileSync(server, execFileSync('git', ['show', `${pinned}:scripts/mcp.mjs`], { cwd: fileURLToPath(root), encoding: 'utf8' }));
@@ -549,8 +564,8 @@ if (arm.startsWith('tools')) {
   client = new Client({ name: 'switchstep-agent-benchmark', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [server] }));
   const allowed = ['find_waypoint', 'inspect_station', 'plan_step_free_transfer', 'rank_critical_lifts',
-    ...(['toolsRepair', 'toolsV3'].includes(arm) ? ['plan_after_repair'] : []),
-    ...(arm === 'toolsV3' ? ['choose_lift_repair', 'list_essential_lifts'] : [])];
+    ...(['toolsRepair', 'toolsV3', 'toolsV4', 'toolsV5'].includes(arm) ? ['plan_after_repair'] : []),
+    ...(['toolsV3', 'toolsV4', 'toolsV5'].includes(arm) ? ['choose_lift_repair', 'list_essential_lifts'] : [])];
   tools = (await client.listTools()).tools.filter(tool => allowed.includes(tool.name)).map(tool => ({
     type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
   }));
@@ -559,7 +574,7 @@ const limit = Number(process.argv.find(arg => arg.startsWith('--limit='))?.slice
 const file = new URL(limit < Infinity ? `smoke-${arm}${suffix}.json` : `${arm}${suffix}.json`, runs);
 const previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 const rows = previous?.seed === SEED ? previous.rows : [];
-const hardware = GPU ? 'GPU via Ollama' : `CPU only (${os.cpus()[0]?.model.trim()}), num_gpu 0`;
+const hardware = GPU ? (NUM_GPU < 99 ? `GPU via Ollama, ${NUM_GPU} layers on the GPU and the rest on the CPU` : 'GPU via Ollama') : `CPU only (${os.cpus()[0]?.model.trim()}), num_gpu 0`;
 for (const question of questions.slice(0, limit)) {
   if (rows.some(row => row.id === question.id)) continue;
   const run = await ask(question, arm, client, tools);

@@ -26,7 +26,8 @@ const icons = {
   layers: '<path d="m3 11 9-5 9 5-9 5-9-5zm0 4 9 5 9-5"/>',
   examples: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16m-9 0v11"/>',
   tools: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="#101f29"/><circle cx="15" cy="12" r="2" fill="#101f29"/><circle cx="10" cy="18" r="2" fill="#101f29"/>',
-  close: '<path d="m6 6 12 12M6 18 18 6"/>'
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  agent: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.1m3.4 0h.1m3.4 0h.1"/>'
 };
 const icon = name => `<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
@@ -2605,6 +2606,29 @@ function tripRow(trip, index) {
   </li>`;
 }
 
+// Plain-text bulletin of the closures in effect, for staff or a channel post.
+function todayBulletin() {
+  const { result, at, live, notices } = liveStatus;
+  const out = new Set(notices.map(notice => notice.lift)).size;
+  const stranded = result.stations.reduce((sum, row) => sum + row.stranded.length, 0);
+  const lost = result.stations.reduce((sum, row) => sum + row.lost, 0);
+  const line = row => row.lifts.map(lift => `#${lift.lift} ${lift.name}, out ${dayText(days(at - lift.start))}${lift.restores ? `; reopening it restores ${lift.restores} connections` : ''}.`
+    + (lift.missing.length ? ` The alert ${lift.namedInstead.length ? `lists ${lift.namedInstead.map(item => item.name).join(', ')} and ` : ''}leaves out ${lift.missing.map(item => item.name).join(', ')}.` : '')).join(' ');
+  const cut = result.stations.filter(row => row.stranded.length), fewer = result.stations.filter(row => !row.stranded.length && row.lost),
+    covered = result.stations.filter(row => !row.lost);
+  const stale = notices.filter(notice => days(at - notice.updated) >= STALE_DAYS);
+  return [
+    `Step-free status, MBTA — ${noticeDate(at)} ET (${live ? 'live MBTA alerts' : 'MBTA alerts at the last update'})`,
+    `${out} elevators out. ${result.stations.length} mapped stations affected; ${stranded} platforms with no step-free way in or out; ${lost} entrance–platform connections lost.`,
+    ...(cut.length ? ['', 'No step-free way in or out', ...cut.map(row => `- ${row.name}: ${row.stranded.map(item => item.name).join(', ')}. ${line(row)}`)] : []),
+    ...(fewer.length ? ['', 'Fewer step-free routes', ...fewer.map(row => `- ${row.name}: ${row.lost} of ${row.baseline} connections lost. ${line(row)}`)] : []),
+    ...(covered.length ? ['', 'Out, with other elevators covering every connection', ...covered.map(row => `- ${row.name}: ${line(row)}`)] : []),
+    ...(result.unmapped.length ? ['', `Outside the mapped pathways: ${result.unmapped.map(notice => notice.title.replace(/ \(.*$| is unavailable.*$/, '')).join('; ')}.`] : []),
+    ...(stale.length ? [`Alerts not updated for ${STALE_DAYS} days or more: ${stale.map(notice => `${notice.title.replace(/ is unavailable.*$/, '')} (${dayText(days(at - notice.updated))})`).join('; ')}.`] : []),
+    '', `MBTA elevator alerts applied to MBTA GTFS pathways in Relate by Switchstep: ${location.origin}${location.pathname}`
+  ].join(String.fromCharCode(10));
+}
+
 function showToday() {
   const panel = $('today-body');
   if (!liveStatus) {
@@ -2624,7 +2648,8 @@ function showToday() {
   panel.innerHTML = `
     <p class="today-source">${live ? `<i class="live-dot" aria-hidden="true"></i> Live from the MBTA API · read ${html(noticeDate(at))} ET`
       : `Snapshot from the last update · ${html(noticeDate(at))} ET · the MBTA API could not be reached`}
-      · <a href="${LIVE_ALERTS_PAGE}" target="_blank" rel="noopener">MBTA elevator status ${icon('external')}</a></p>
+      · <a href="${LIVE_ALERTS_PAGE}" target="_blank" rel="noopener">MBTA elevator status ${icon('external')}</a>
+      <button type="button" class="button subtle today-copy" id="copy-bulletin">Copy bulletin</button></p>
     <div class="today-figures">
       <div><strong>${out}</strong><span>elevators out</span></div>
       <div><strong>${result.stations.length}</strong><span>mapped stations affected</span></div>
@@ -2676,6 +2701,17 @@ $('open-today').onclick = () => {
     $('today-body').innerHTML = `<p class="settings-error" role="alert">MBTA elevator alerts could not be read: ${html(error.message)}</p>`;
   });
 };
+$('today-body').addEventListener('click', async event => {
+  if (!event.target.closest('#copy-bulletin') || !liveStatus) return;
+  const button = event.target.closest('#copy-bulletin');
+  try {
+    await navigator.clipboard.writeText(todayBulletin());
+    button.textContent = 'Bulletin copied';
+  } catch {
+    button.textContent = 'Copy failed';
+  }
+  setTimeout(() => { if (button.isConnected) button.textContent = 'Copy bulletin'; }, 2000);
+});
 $('today-body').onclick = event => {
   const open = event.target.closest('[data-live-open]');
   if (open) {
@@ -2694,6 +2730,107 @@ $('today-body').onclick = event => {
     storeTrips([...savedTrips(), { station: station.id, from, to, names }]);
     loadLive(true).catch(reportError);
   }
+};
+
+// ---------- Agent runs ----------
+// Recorded runs of a local model answering rider questions with Switchstep's
+// MCP tools. Each graph decision in a run is re-run here with Relate WASM.
+let agentData = null;
+let agentIndex = 0;
+const agentChecks = new Map();
+const typeLabel = { reach: 'Is the trip possible?', essential: 'Which elevators can\'t be missed?', critical: 'Most critical elevator',
+  repair: 'Which repair first?', repairSet: 'Which repairs restore the trip?' };
+const argText = (args, places) => Object.entries(args).filter(([key]) => key !== 'pace')
+  .map(([key, value]) => `<span><b>${html(key)}</b> ${html(Array.isArray(value) ? `[${value.join(', ')}]` : value)}</span>`).join('');
+const sameDecision = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function loadAgentRuns() {
+  if (agentData) return agentData;
+  const url = new URL(`${import.meta.env.BASE_URL}data/agent-runs.json`, document.baseURI).href;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('The recorded agent runs could not be loaded.');
+  return (agentData = await response.json());
+}
+
+async function checkAgentRun(index) {
+  if (agentChecks.has(index)) return agentChecks.get(index);
+  const run = agentData.runs[index];
+  const check = workerCall('agentRun', { calls: run.calls }).then(result => {
+    agentChecks.set(index, result);
+    if ($('agent-dialog').open && agentIndex === index) showAgentRun();
+    return result;
+  });
+  agentChecks.set(index, check);
+  return check;
+}
+
+function showAgentRun() {
+  const body = $('agent-body');
+  if (!agentData) { body.innerHTML = '<p class="today-loading">Loading recorded runs…</p>'; return; }
+  const { recorded, totals, runs } = agentData;
+  const run = runs[agentIndex];
+  const check = agentChecks.get(agentIndex);
+  const results = check && !(check instanceof Promise) ? check.results : null;
+  const place = id => run.places[id] ? `${run.places[id]}` : id;
+  const truth = run.truth.lifts ? (run.truth.lifts.length ? run.truth.lifts.join(', ') : 'none')
+    : run.truth.lift ?? (run.truth.reachable === undefined ? JSON.stringify(run.truth) : run.truth.reachable ? `yes, ${run.truth.seconds} s` : 'no');
+  const calls = run.calls.map((call, index) => {
+    const again = results?.[index];
+    const verdict = !call.decision ? '' : !results ? '<span class="agent-check pending">Re-running in this browser…</span>'
+      : sameDecision(again.decision, call.decision) ? `<span class="agent-check same">Re-run here in Relate WASM: same answer · ${again.ms} ms</span>`
+      : `<span class="agent-check differs">Re-run here gives ${html(JSON.stringify(again.decision))}</span>`;
+    return `<li class="agent-call${call.error ? ' failed' : ''}">
+      <div class="agent-tool"><code>${html(call.tool)}</code>${call.error ? '<span class="agent-error-tag">Error returned to the model</span>' : ''}</div>
+      <div class="agent-args">${argText(call.args)}</div>
+      ${call.readAs.length ? `<p class="agent-read">${call.readAs.map(line => html(line)).join('<br>')}</p>` : ''}
+      <p class="agent-result">${html(call.error || call.answer || 'Result returned')}</p>${verdict}</li>`;
+  }).join('');
+  const reply = run.reply.replace(/\s+/g, ' ').trim();
+  body.innerHTML = `
+    <p class="agent-intro"><strong>Recorded, replayed here.</strong> ${html(recorded.model)} ran locally (Ollama, ${html(recorded.hardware.replace('GPU via Ollama', 'GPU'))}, temperature ${recorded.temperature})
+      and answered with Switchstep's MCP tools. The model and its replies are recorded; every graph decision it received is re-run now in this browser.</p>
+    <div class="agent-layout">
+      <ol class="agent-list" aria-label="Recorded runs">${runs.map((item, index) => `<li><button type="button" aria-current="${index === agentIndex}" data-agent-run="${index}">
+        <span class="agent-mark ${item.correct ? 'right' : 'wrong'}">${item.correct ? '✓' : '✗'}</span>
+        <span><b>${html(typeLabel[item.type] || item.type)}</b><small>${html(item.stationName)}${item.set === 'holdout' ? ' · held out' : ''}</small></span></button></li>`).join('')}</ol>
+      <div class="agent-run">
+        <blockquote class="agent-question">${html(run.question)}</blockquote>
+        <ol class="agent-calls">${calls}</ol>
+        <div class="agent-reply"><span>Model's reply</span><p>${html(reply)}</p></div>
+        <p class="agent-verdict ${run.correct ? 'right' : 'wrong'}">${run.correct ? 'Correct' : 'Wrong'}: the independent oracle says <b>${html(truth)}</b>${run.correct ? '' : `; the model answered ${html(run.parsed || 'nothing')}`}.</p>
+        ${run.scene ? `<button type="button" class="button accent agent-show" data-agent-show>Show this trip in 3D ${icon('arrow')}</button>` : ''}
+      </div>
+    </div>
+    <p class="audit-note">All runs: ${totals.benchmark ? `${totals.benchmark.correct} of ${totals.benchmark.questions} benchmark questions` : ''}${totals.holdout ? ` and ${totals.holdout.correct} of ${totals.holdout.questions} held-out questions correct` : ''};
+      ${agentData.reproduced} of ${agentData.decisions} recorded graph decisions reproduce on the native store.
+      <a href="https://github.com/cs113062273-bot/Switchstep/blob/main/docs/agent-benchmark.md" target="_blank" rel="noopener">Agent benchmark ${icon('external')}</a></p>`;
+  if (!check) checkAgentRun(agentIndex).catch(error => setNotice(error.message));
+}
+
+$('open-agent').onclick = async () => {
+  $('agent-dialog').showModal();
+  showAgentRun();
+  try {
+    await loadAgentRuns();
+    showAgentRun();
+  } catch (error) {
+    $('agent-body').innerHTML = `<p class="settings-error" role="alert">${html(error.message)}</p>`;
+  }
+};
+$('agent-body').onclick = event => {
+  const pick = event.target.closest('[data-agent-run]');
+  if (pick) {
+    agentIndex = Number(pick.dataset.agentRun);
+    showAgentRun();
+    $('agent-body').querySelector(`[data-agent-run="${agentIndex}"]`)?.focus();
+    return;
+  }
+  if (!event.target.closest('[data-agent-show]')) return;
+  const { station: id, from, to, closed } = agentData.runs[agentIndex].scene;
+  $('agent-dialog').close();
+  selectedCase = -1;
+  setNotice('');
+  selectStation(id, { from, to, closed, ...defaultRouting }, `agent:${agentIndex}`, true).catch(reportError);
 };
 
 async function start() {
@@ -2721,6 +2858,7 @@ async function start() {
     await selectStation(exampleRoutes[0].station, { ...exampleRoutes[0], ...defaultRouting }, 'case:0');
   }
   showTodayButton();
+  $('open-agent').hidden = !sample;
   loadLive().then(status => {
     const trips = status?.result.trips.filter(trip => ['cut', 'detour', 'slower'].includes(trip.status)) || [];
     if (trips.length) setNotice(`${trips.length === 1 ? 'One of your saved trips is' : `${trips.length} of your saved trips are`} affected by an elevator out today. Open “Elevators out now”.`);

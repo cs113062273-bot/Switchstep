@@ -5,6 +5,7 @@ import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, inge
 import { endpoints } from './routing.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
+import { decide } from './agent-decisions.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
 const ready = init({ module_or_path: wasmUrl });
@@ -177,6 +178,19 @@ const tasks = {
     const impact = liveImpact(trace.run, ids, notices);
     trace.run.step('Saved trips under the closures in effect now');
     return { ...impact, trips: checkTrips(trace.run, trips, notices), queries: trace.log() };
+  },
+  // Re-runs the graph decisions of a recorded agent run with Relate WASM.
+  agentRun({ calls }) {
+    const trace = traced();
+    const results = calls.map(call => {
+      if (!call.decision || !call.resolved) return null;
+      seedStation(call.resolved.station);
+      trace.run.step(`Agent call ${call.tool}`);
+      const started = performance.now();
+      const decision = decide(trace.run, call.tool, { ...call.resolved, pace: call.pace });
+      return { decision, ms: Math.round((performance.now() - started) * 10) / 10 };
+    });
+    return { results, queries: trace.log() };
   },
   network() {
     for (const station of snapshot.stations) seedStation(station.id);

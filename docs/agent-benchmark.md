@@ -144,6 +144,58 @@ What the numbers show:
 
 How this run was made: original set 2026-12-07 20:22–20:53 (UTC+8), Ollama with flash attention and an 8-bit KV cache (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`) so the 14B model and its 16,384-token context fit in the GPU's 12 GB. The holdout ran 20:53–21:16. Model only ran 21:16–21:18. Requests were retried when the Ollama runner stopped answering (2 on the original set, 9 on the holdout, where the runner was restarted twice); every question got a reply from the model. The result files carry the model name (`*-qwen2514b.json`), and `SWITCHSTEP_MODEL=qwen2.5:14b` selects the model.
 
+## Input reading (2026-12-07, GPU): qwen2.5:14b
+
+With the current tools the 14B model made 1,251 tool calls on the original set, and 573 failed. Most failures were a station passed as a made-up ID (`place-wlnd` for Wonderland, `place-hmkt` for Haymarket) or a place passed by a loose name ("Haymarket & North"); the model then retried until an ID worked. **toolsV4** (commit `04d3a24`) reads such input when only one reading fits, and reports every reading in `inputReadAs`, so the agent and the user see what was assumed:
+
+- A station that is not an exact ID or name is read from a unique ID or name prefix, or from a near spelling that holds every place the trip names. Without a trip, a near spelling is not guessed.
+- A place is read from its ID, its exact name, the tokens of its ID, or the words left after the station's own name, of the kind the input asks for (platform or track; entrance, door or exit).
+- When nothing fits, the error lists the closest station IDs, or every place at the station.
+
+The routing and answers are unchanged: the tools still match the oracle on every question of every set (`--tools-check`).
+
+The readings were written from the failed calls in the original and holdout logs, so those two sets are not a clean test of them. A **fresh set** was drawn after the change (`--fresh=20261208`: 60 questions at 34 stations with the holdout's structures and wording, another seed; one question is also in the holdout) and run with both versions.
+
+| qwen2.5:14b | Original 100, V3 | V4 | Holdout 64, V3 | V4 | Fresh 60, V3 | **V4** |
+|---|---:|---:|---:|---:|---:|---:|
+| **All questions** | 93 | 91 | 49 | 55 | 51 | **53** |
+| Blocked trips answered "no" | 23/24 | 23/24 | 20/22 | 19/22 | 19/23 | 21/23 |
+| Reachable trips, right time | 22/24 | 24/24 | 10/14 | 11/14 | 8/9 | 7/9 |
+| Critical elevator | 12/12 | 8/12 | | | | |
+| Repair choice | 18/20 | 17/20 | | | | |
+| Which closed lifts restore | | | 12/16 | 16/16 | 12/16 | 14/16 |
+| Essential elevators | 18/20 | 19/20 | 7/12 | 9/12 | 12/12 | 11/12 |
+| No final answer line | 4 | 5 | 3 | 1 | 2 | 1 |
+| Tool calls | 1,251 | 532 | 928 | 397 | 662 | **284** |
+| · errors | 573 | 180 | 486 | 166 | 337 | **81** |
+| Median seconds per question | 9.4 | 3.1 | 6.7 | 3.4 | 9.8 | **3.3** |
+
+What the numbers show:
+
+- **The same answers for far less work.** On every set the model made less than half the tool calls, a quarter to a third of the errors, and answered in a third to a half of the time. On the fresh set it scored 53 against 51; the two versions agree on 47 questions, V4 alone answers 6 and V3 alone 4.
+- **Negative result: critical elevator fell from 12 to 8 of 12 on the original set.** In all four misses `rank_critical_lifts` returned the right elevator first. The model then kept calling other tools at Savin Hill (#57, 23 calls) and Haymarket (#82, 27 calls, the last ranking with every lift closed) and answered another elevator, and at Wonderland (#55) and North Station (#74) it copied the answer template instead of answering. The fresh sets have no critical-elevator questions, so this is measured only here.
+- **A reading can be wrong.** Three of V4's seven fresh-set misses (#36, #50, #54) are at Assembly: the model passed `place-asmn`, a prefix of Ashmont's ID, and V4 read it as Ashmont, although the doorway, platform and closed lifts in the same call were Assembly's. The prefix rule returned before the trip was checked. The reading was reported (`inputReadAs`), but the model did not act on it.
+- **Asking for any exit instead of the named one** (#17, #35) remains, as with the 7B model: the tool answered `@exit` correctly and the model reported that exit's time for the doorway the question named.
+
+### toolsV5: a guess must hold the whole trip
+
+**toolsV5** (commit `ba1505a`) changes two things found on the fresh set. A guessed station (a prefix or near spelling, never an exact ID or name) must hold every place the trip names and every closed lift, so `place-asmn` with Revolution Dr, Oak Grove and #717–#719 is read as Assembly. And a reachable `@exit` answer names the exit it chose ("170 seconds to the nearest exit, Mattapan Line (Lobby). For a particular exit, pass its name as to."). Both are checked by `npm run verify:mcp`. Since the change was made from the first fresh set's failures, V5 and V4 were compared on a **second fresh set** (`--fresh=20261209`: 62 questions; one is also in the first fresh set, none in the original or the holdout).
+
+| Second fresh set, 62 questions at 44 stations | V4 | V5 |
+|---|---:|---:|
+| **All questions** | **49** | 48 |
+| Blocked trips answered "no" (of 23) | 22 | 22 |
+| Reachable trips, right time (of 11) | 7 | 6 |
+| Which closed lifts restore (of 16) | 11 | 12 |
+| Essential elevators, leaving (of 12) | 9 | 8 |
+| No final answer line | 1 | 2 |
+| Tool calls (errors) | 425 (134) | 392 (127) |
+| Median seconds per question | 4.2 | 3.9 |
+
+**No measurable gain.** The two versions agree on 47 of 62 questions. V5 alone answers #13, an Assembly question where the model again passed `place-asmn`: V4 read it as Ashmont, V5 as Assembly. V4 alone answers #5 and #8. In #5 the model saw V5 name the nearest exit, asked again for the named exit and got the right 182 seconds, then wrote `ANSWER: 182` without YES; in #8 it made 40 calls across six tools and answered with a travel time. In #49 the model passed `place-alew` for Andrew: V4 read it as Alewife, and V5 refused it because #879 and #880 are not at Alewife, but the model still did not reach Andrew. Both changes stay because they stop a wrong station from being answered, not because they raise the score.
+
+How these runs were made: 2026-12-07 (UTC+8), qwen2.5:14b on the GPU with the settings of the larger-model run, one condition after another, finishing at 22:21 (V4 original), 22:31 (V4 holdout), 22:42 and 22:56 (first fresh set, V4 then V3), 23:07 and 23:17 (second fresh set, V5 then V4). Each version runs the server of its own commit. Ollama runner stops were retried, not scored (5 in V4's first fresh run, 1 in each second-fresh run); every question got a reply from the model.
+
 ## First run (2026-12-06, CPU)
 
 
@@ -185,7 +237,7 @@ What the numbers show:
 
 ## Limits
 
-Two local model sizes (7B, and 14B for the current tools), one seed, 100 questions plus 64 held out. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
+Two local model sizes (7B, and 14B for the current and later tools), one seed, 100 questions plus 64 held out and two fresh sets of 60 and 62. Each fresh set was run once per version; differences of one or two questions between versions are within what a different wording or seed could change. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
 
 ## Files and reproduction
 
@@ -193,7 +245,7 @@ First run: raw replies, every tool call with its arguments, and per-question sco
 
 Second run: one file per condition and set in [agent-benchmark/](agent-benchmark/), named `<condition>-gpu.json` and `<condition>-holdout-gpu.json`, with full replies and the text of every tool result. Summaries: [agent-benchmark-gpu.json](agent-benchmark-gpu.json), [agent-benchmark-holdout-gpu.json](agent-benchmark-holdout-gpu.json).
 
-Larger model: the same files with `-qwen2514b` added, such as [toolsV3-gpu-qwen2514b.json](agent-benchmark/toolsV3-gpu-qwen2514b.json).
+Larger model: the same files with `-qwen2514b` added, such as [toolsV3-gpu-qwen2514b.json](agent-benchmark/toolsV3-gpu-qwen2514b.json). Input reading: `toolsV4-*` and `toolsV5-*`, and the fresh sets `*-fresh20261208-*` and `*-fresh20261209-*`, with summaries [agent-benchmark-fresh20261208-gpu-qwen2514b.json](agent-benchmark-fresh20261208-gpu-qwen2514b.json) and [agent-benchmark-fresh20261209-gpu-qwen2514b.json](agent-benchmark-fresh20261209-gpu-qwen2514b.json).
 
 ```sh
 ollama pull qwen2.5:7b
@@ -206,7 +258,8 @@ SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --arm=toolsV3 --holdout
 SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --summary [--holdout]
 # larger model: same commands with SWITCHSTEP_MODEL (flash attention and q8_0 KV cache set on ollama serve)
 SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen2.5:14b node scripts/agent-benchmark.mjs --arm=toolsV3 [--holdout]
+SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen2.5:14b node scripts/agent-benchmark.mjs --arm=toolsV4 --fresh=20261208   # also toolsV3; toolsV5 and toolsV4 with --fresh=20261209
 node scripts/agent-benchmark.mjs --tools-check [--holdout]                  # tools against the oracle, no model
 ```
 
-`toolsV1` and `toolsV2` write `git show 334ee0d:scripts/mcp.mjs` and `git show e830ddd:scripts/mcp.mjs` to `scripts/.mcp-<commit>.mjs` and connect to them. Set `SWITCHSTEP_GPU=1` to let Ollama use the GPU.
+Every tools condition runs the server of the commit it was published with (`toolsV1` 334ee0d, `toolsV2` e830ddd, `toolsSchema`, `toolsRepair` and `toolsV3` 85348c0, `toolsV4` 04d3a24, `toolsV5` ba1505a): the harness writes `git show <commit>:scripts/mcp.mjs` to `scripts/.mcp-<commit>.mjs` and connects to it. Set `SWITCHSTEP_GPU=1` to let Ollama use the GPU.

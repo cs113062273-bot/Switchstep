@@ -25,7 +25,8 @@
     "test": "node --test",
     "bench:verify": "node scripts/verify-graph.mjs",
     "eval:agent": "node scripts/agent-eval.mjs",
-    "eval:benchmark": "node scripts/agent-benchmark.mjs"
+    "eval:benchmark": "node scripts/agent-benchmark.mjs",
+    "verify:a11y": "node scripts/axe-check.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
@@ -38,6 +39,7 @@
     "zod": "4.3.6"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "playwright": "1.65.2",
     "vite": "7.2.7"
   }

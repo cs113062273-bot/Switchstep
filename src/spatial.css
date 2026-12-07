@@ -28,7 +28,7 @@ body { min-width: 0 }
 .runtime i { background: var(--mint); box-shadow: 0 0 8px #10715566 }
 .button, .icon-button { background: #eef2f3; color: var(--ink); border-color: var(--line); font-size: 13px }
 .button:hover:enabled, .icon-button:hover:enabled { background: #edf2f4; border-color: #4b6671; color: var(--ink) }
-.button.accent, .button.accent:hover:enabled { background: var(--mint); color: #e7eceb }
+.button.accent, .button.accent:hover:enabled { background: var(--mint); color: #fff }
 .shortcut { background: #eef2f4; color: var(--muted); border-color: var(--line) }
 .notice { background: #eff2f1; border-color: #2f634e; color: var(--ink); margin-top: 10px }
 .notice.error { background: #f4f0f1; border-color: #833d3c; color: #954443 }
@@ -124,7 +124,7 @@ h1 { flex: none; font-size: clamp(17px, 1.5vw, 24px); letter-spacing: -.035em; f
 .comparison-row b { color: var(--route-color); font-size: 19px; font-variant-numeric: tabular-nums; line-height: 1.15 }
 .comparison-row.fast { --route-color: var(--amber) }
 .comparison-row.plan { --route-color: var(--mint) }
-.summary-action { display: flex; justify-content: center; width: 100%; background: var(--mint); color: #eaeeed; border-color: #14705b; min-height: 36px; margin-top: 10px; font-size: 13px; border-radius: 6px }
+.summary-action { display: flex; justify-content: center; width: 100%; background: var(--mint); color: #fff; border-color: #14705b; min-height: 36px; margin-top: 10px; font-size: 13px; border-radius: 6px }
 .summary-action:hover { color: #eff3f1; background: #097157 }
 .summary-action span { font-size: 14px; margin-right: 3px }
 .replay-status { margin-top: 7px; min-height: 20px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; color: #26373c; font-size: 12px }

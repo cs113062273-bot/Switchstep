@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -5,7 +6,8 @@ import { z } from 'zod';
 import { archivedScenario, dependenceCypher, getStation, searchWaypoints, stationAlerts, stationList } from '../src/graph.js';
 import { analyze, endpoints, stationImpact } from '../src/routing.js';
 import { archiveDetour } from '../src/timetable.js';
-import { networkImpact, recoveryAnalysis } from '../src/recovery.js';
+import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from '../src/recovery.js';
+import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from '../src/live.js';
 import { nativeGraph } from './native.mjs';
 
 const path = process.argv[2] || fileURLToPath(new URL('../store/mbta.rl', import.meta.url));
@@ -16,31 +18,89 @@ const response = value => ({
   structuredContent: value
 });
 const readOnly = { readOnlyHint: true, openWorldHint: false, idempotentHint: true };
+const register = server.registerTool.bind(server);
+server.registerTool = (name, config, handler) => register(name, config, async (args, extra) => {
+  readAs = [];
+  const result = await handler(args, extra);
+  if (!readAs.length || !result.structuredContent) return result;
+  return response({ inputReadAs: readAs, ...result.structuredContent });
+});
 const source = query('MATCH (s:DataSource) RETURN properties(s) AS metadata')[0]?.metadata || {};
 
-// Agents often pass names where IDs are expected. Resolve exact names and
-// otherwise fail with the valid choices so the next call can succeed.
+// Agents often pass names where IDs are expected, or make up an ID from the
+// station name (place-bway for Broadway). Exact IDs and names are used as
+// given. Anything else is read only when one reading is clear: the station
+// must resemble the input and be the only such station that has the trip's
+// from and to places, or, failing that, the only station in the network with
+// both places. Without a trip, the error asks for the station's name. Each
+// reading is reported in the answer as inputReadAs; otherwise the error
+// lists the closest stations or places.
 const stations = stationList(query);
 const fold = text => String(text).toLowerCase().replace(/\bstation\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-function stationId(input) {
-  if (stations.some(item => item.id === input)) return input;
-  const bare = fold(String(input).replace(/^place-/i, ''));
-  for (const test of [item => fold(item.name) === bare, item => item.id.startsWith(`place-${bare}`), item => fold(item.name).startsWith(bare)]) {
-    const found = bare.length >= 3 ? stations.filter(test) : [];
-    if (found.length === 1) return found[0].id;
-  }
-  const hint = [...new Set(searchWaypoints(query, bare || input).map(hit => hit.station))].slice(0, 3)
-    .map(id => `${id} (${stations.find(item => item.id === id)?.name})`);
-  throw new Error(`Unknown station "${input}". Pass a station ID${hint.length ? `, such as ${hint.join(', ')}` : ''}.`);
+const compact = text => fold(text).replace(/ /g, '');
+const generic = new Set(['platform', 'platforms', 'entrance', 'entrances', 'the', 'stop', 'side', 'door', 'place', 'at', 'to', 'from', 'mbta']);
+const words = text => fold(text).split(' ').filter(word => word && !generic.has(word));
+const subsequence = (short, long) => { let at = 0; for (const char of long) if (char === short[at]) at++; return short.length > 1 && at === short.length; };
+const bigrams = text => new Set([...text].slice(1).map((char, index) => text[index] + char));
+const dice = (a, b) => { const x = bigrams(a), y = bigrams(b); return x.size && y.size ? 2 * [...x].filter(gram => y.has(gram)).length / (x.size + y.size) : 0; };
+let readAs = [];
+const placesAt = new Map();
+const stationPlaces = id => placesAt.get(id) || placesAt.set(id, endpoints(getStation(query, id))).get(id);
+const liftsAt = new Map();
+const stationLifts = id => liftsAt.get(id) || liftsAt.set(id, new Set(getStation(query, id).lifts.map(lift => lift.id))).get(id);
+
+function matchPlaces(places, input, stationName = '') {
+  if (places.some(point => point.id === input)) return [places.find(point => point.id === input)];
+  const named = places.filter(point => fold(point.name) === fold(input));
+  if (named.length) return named;
+  const ids = String(input).split(/[\s:|,]+/).map(part => part.replace(/^(platform|entrance|door|stop)-/i, ''));
+  const byId = places.filter(point => ids.includes(point.id));
+  if (byId.length) return byId;
+  const own = new Set(words(stationName));
+  const wanted = words(input).filter(word => !own.has(word));
+  if (!wanted.some(word => /[a-z]{3}/.test(word))) return [];
+  const kind = /(platform|track)/i.test(input) ? 'Platform' : /(entrance|door|exit)/i.test(input) ? 'Entrance' : '';
+  return places.filter(point => (!kind || point.kind === kind) && (() => { const have = new Set([...words(point.name), ...fold(point.id).split(' ')]); return wanted.every(word => have.has(word)); })());
 }
-const placeList = data => endpoints(data).map(point => `${point.id} = ${point.name} (${point.kind})`).join('; ');
 function placeId(data, input, role) {
   if (input === '@exit' && role === 'to') return input;
   const places = endpoints(data);
-  if (places.some(point => point.id === input)) return input;
-  const named = places.filter(point => fold(point.name) === fold(input));
-  if (named.length === 1) return named[0].id;
-  throw new Error(`"${input}" is not ${named.length ? 'a unique' : 'an'} entrance or platform at ${data.name}. Pass one of these IDs as ${role}: ${placeList(data)}`);
+  const found = matchPlaces(places, input, data.name);
+  if (found.length === 1) {
+    if (found[0].id !== input && fold(found[0].name) !== fold(input)) readAs.push(`${role} "${input}" read as ${found[0].id} (${found[0].name})`);
+    return found[0].id;
+  }
+  throw new Error(`"${input}" is not ${found.length ? 'a unique' : 'an'} entrance or platform at ${data.name}. Pass one of these IDs as ${role}: ${(found.length ? found : places).map(point => `${point.id} = ${point.name} (${point.kind})`).join('; ')}`);
+}
+// A guessed station (a prefix or a near spelling, never an exact ID or name)
+// must hold every named trip place and every closed lift, so "place-asmn" for
+// Assembly is not read as Ashmont when the trip and lifts are Assembly's.
+function stationId(input, trip = [], closed = []) {
+  if (stations.some(item => item.id === input)) return input;
+  const bare = fold(String(input).replace(/^place-/i, ''));
+  const named = trip.filter(text => text && text !== '@exit');
+  const lifts = (closed || []).map(id => String(id).replace(/^#/, ''));
+  const fits = item => named.every(text => matchPlaces(stationPlaces(item.id), text, item.name).length === 1) && lifts.every(id => stationLifts(item.id).has(id));
+  for (const [index, test] of [item => fold(item.name) === bare, item => item.id.startsWith(`place-${bare}`), item => fold(item.name).startsWith(bare)].entries()) {
+    const found = bare.length >= 3 ? stations.filter(test) : [];
+    if (found.length === 1 && (index === 0 || fits(found[0]))) return note(input, found[0]);
+  }
+  const key = bare.replace(/ /g, '');
+  const ranked = stations.map(item => {
+    const id = item.id.replace(/^place-/, ''), name = compact(item.name);
+    const like = Math.max(dice(key, id), dice(key, name)) + (subsequence(key, id) || subsequence(key, name) ? .5 : 0);
+    return { item, like };
+  }).sort((a, b) => b.like - a.like);
+  const likely = ranked.filter(row => row.like >= .5);
+  let fitting = named.length || lifts.length ? likely.filter(row => fits(row.item)) : [];
+  if (!fitting.length && (named.length === 2 || (named.length && lifts.length))) fitting = ranked.filter(row => fits(row.item));
+  if (fitting.length === 1) return note(input, fitting[0].item);
+  const hint = (fitting.length ? fitting : ranked).slice(0, 4).map(({ item }) => `${item.id} (${item.name})`);
+  throw new Error(`Unknown station "${input}". Station IDs cannot be guessed: pass the station's name as written in the question (for example "${stations[0].name}"), or an ID returned by find_waypoint. Closest IDs: ${hint.join(', ')}.`);
+}
+function note(input, item) {
+  if (fold(input) !== fold(item.name)) readAs.push(`station "${input}" read as ${item.id} (${item.name})`);
+  return item.id;
 }
 function liftIds(data, closed) {
   const ids = closed.map(id => String(id).replace(/^#/, ''));
@@ -133,7 +193,7 @@ server.registerTool('plan_archived_rail_detour', {
   },
   annotations: readOnly
 }, ({ station: input, entry, from: fromInput, to: toInput, pace }) => {
-  const station = stationId(input);
+  const station = stationId(input, [fromInput, toInput]);
   const replay = archivedScenario(query, station, entry);
   const data = getStation(query, station, replay.closed, pace);
   const from = placeId(data, fromInput, 'from'), to = placeId(data, toInput, 'to');
@@ -154,7 +214,7 @@ server.registerTool('plan_step_free_transfer', {
   },
   annotations: readOnly
 }, ({ station: input, from: fromInput, to: toInput, closed: requested = [], extraSeconds = 60, pace = 0.9 }) => {
-  const station = stationId(input);
+  const station = stationId(input, [fromInput, toInput], requested);
   const open = getStation(query, station, [], pace);
   const closed = liftIds(open, requested);
   const from = placeId(open, fromInput, 'from'), to = placeId(open, toInput, 'to');
@@ -172,14 +232,18 @@ server.registerTool('plan_step_free_transfer', {
   // never has to infer it, and the repaired time is kept apart from it.
   const reachable = !!result.fastest;
   const lifts = list => list.map(id => `#${id}`).join(', ');
+  // With @exit the graph picks the nearest exit; the answer names it, since a
+  // rider (or agent) asking about one particular exit needs to see it differs.
+  const exit = to === '@exit' && reachable ? stationPlaces(station).find(place => place.id === result.fastest.end) : null;
   // No times from other situations (repairs, other doorways, other closures)
   // appear here, so none can be mistaken for the current travel time.
   return response({
     status: reachable ? 'REACHABLE' : 'UNREACHABLE',
     answer: reachable
-      ? `Step-free trip possible now${closed.length ? ` with ${lifts(closed)} closed` : ''}: ${result.fastest.seconds} seconds.`
-      : `No step-free trip now${closed.length ? ` with ${lifts(closed)} closed` : ''}. There is no current travel time.`,
+      ? `Step-free trip possible now${closed.length ? ` with ${lifts(closed)} closed` : ''}: ${result.fastest.seconds} seconds${exit ? ` to the nearest exit, ${exit.name} (${exit.id}). For a particular exit, pass its name as to` : ''}.`
+      : `No step-free trip now${closed.length ? ` with ${lifts(closed)} closed` : ''}${to === '@exit' ? ' to any exit' : ''}. There is no current travel time.`,
     currentSeconds: reachable ? result.fastest.seconds : null,
+    ...(exit ? { exit: { id: exit.id, name: exit.name } } : {}),
     source, station, from, to, extraSeconds, pace, closed,
     fastest: route(result.fastest), recommended: route(result.recommended), outputIsModeled: true
   });
@@ -207,7 +271,7 @@ server.registerTool('plan_after_repair', {
 
 // Shared setup for the journey tools below.
 function journey(input, fromInput, toInput, requested, pace) {
-  const station = stationId(input);
+  const station = stationId(input, [fromInput, toInput], requested);
   const open = getStation(query, station, [], pace);
   const closed = liftIds(open, requested);
   const from = placeId(open, fromInput, 'from'), to = placeId(open, toInput, 'to');
@@ -221,7 +285,7 @@ server.registerTool('choose_lift_repair', {
   description: 'With several lifts closed and a trip blocked, test each closed lift: which one, reopened on its own, makes the step-free trip possible again? Decided by the graph; read answer and restoringLifts.',
   inputSchema: { station: stationParam, from: placeParam('Starting'),
     to: placeParam('Destination').describe('Destination entrance or platform ID, its exact name, or @exit for any street exit of this station.'),
-    closed: z.array(z.string()).min(1).describe('Lift IDs currently out of service, such as ["754", "926"].'), pace: paceParam },
+    closed: z.array(z.string()).describe('Lift IDs currently out of service, such as ["754", "926"].'), pace: paceParam },
   annotations: readOnly
 }, ({ station: input, from: fromInput, to: toInput, closed: requested, pace = 0.9 }) => {
   const { station, closed, from, to, reachableWith } = journey(input, fromInput, toInput, requested, pace);
@@ -265,7 +329,7 @@ server.registerTool('recover_step_free_journey', {
   },
   annotations: readOnly
 }, ({ station: input, from: fromInput, to: toInput, entry, failure, closed: requested, extraSeconds, pace }) => {
-  const station = stationId(input);
+  const station = stationId(input, [fromInput, toInput], requested);
   const open = getStation(query, station);
   const from = placeId(open, fromInput, 'from'), to = placeId(open, toInput, 'to');
   const closed = requested && liftIds(open, requested);
@@ -276,6 +340,73 @@ server.registerTool('recover_step_free_journey', {
   return response({ source, station, from, to, ...rest, recheckPlans: recheck ? { plans: recheck.plans, discoveries: recheck.discoveries } : null, stationImpact,
     frontier: frontier.map(({ extra, worst, seconds, edges }) => ({ extra, worst, seconds, legIds: edges.map(edge => edge.id) })),
     outputIsModeled: true });
+});
+
+// Elevator closures in effect now, from the MBTA V3 API; the snapshot saved by
+// npm run data:live answers when the API cannot be reached.
+const liveOnly = { readOnlyHint: true, openWorldHint: true, idempotentHint: false };
+const snapshotFile = fileURLToPath(new URL('../public/data/live-alerts.json', import.meta.url));
+const liveNotices = () => fetchLiveAlerts('snapshot', (url, options) => url === 'snapshot'
+  ? Promise.resolve({ ok: true, json: async () => JSON.parse(readFileSync(snapshotFile, 'utf8')) }) : fetch(url, options));
+const iso = seconds => new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+const liveSource = live => live.live ? `MBTA V3 API, read ${iso(live.at)}` : `Snapshot of ${iso(live.at)}; the MBTA API could not be reached (${live.reason})`;
+const minutes = value => value == null ? null : `${Math.floor(value / 60)}m ${String(Math.round(value % 60)).padStart(2, '0')}s`;
+
+server.registerTool('elevators_out_now', {
+  title: 'Elevators out of service now, applied to the graph',
+  description: 'Read the MBTA elevator closures in effect now and apply them to the pathway graph: per station, the platforms left with no step-free way in or out, connections lost, days each elevator has been out, what reopening it restores, and where the alert\'s stop list leaves out a platform the closure strands. Pass station to see one station.',
+  inputSchema: { station: stationParam.optional() },
+  annotations: liveOnly
+}, async ({ station: input }) => {
+  const live = await liveNotices();
+  const impact = liveImpact(query, stations.map(item => item.id), live.notices);
+  const id = input && stationId(input);
+  const rows = id ? impact.stations.filter(row => row.station === id) : impact.stations;
+  const days = value => value ? Math.floor((live.at - value) / 86400) : null;
+  const stranded = rows.reduce((sum, row) => sum + row.stranded.length, 0);
+  const leftOut = rows.flatMap(row => row.lifts.filter(lift => lift.missing.length).map(lift => `#${lift.lift} at ${row.name}`));
+  return response({
+    source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, elevatorsOut: live.notices.length,
+    answer: id && !rows.length ? `No elevator closure in effect at ${stations.find(item => item.id === id)?.name} affects its mapped pathways.`
+      : `${live.notices.length} elevators are out. At the ${rows.length} mapped station${rows.length === 1 ? '' : 's'} shown, ${stranded} platform${stranded === 1 ? ' has' : 's have'} no step-free way in or out.`
+        + (leftOut.length ? ` The alert for ${leftOut.join(', ')} leaves out a platform the closure strands.` : ''),
+    stations: rows.map(row => ({
+      station: row.station, name: row.name, closed: row.closed, connectionsLost: row.lost, connectionsBefore: row.baseline,
+      strandedPlatforms: row.stranded.map(({ platform, name, noEntry, noExit }) => ({ platform, name, noEntry, noExit })),
+      lifts: row.lifts.map(lift => ({ lift: lift.lift, name: lift.name, alert: lift.alert, title: lift.title,
+        daysOut: days(lift.start), daysSinceUpdate: days(lift.updated), reopeningRestores: lift.restores,
+        reopeningFreesPlatforms: lift.frees, alertLeavesOut: lift.missing, alertNamesInstead: lift.namedInstead }))
+    })),
+    outsideMappedPathways: id ? [] : impact.unmapped.map(({ lift, station, title, reason }) => ({ lift, station, title,
+      reason: reason === 'station' ? 'station not in the mapped pathways' : 'elevator not in the mapped pathways' }))
+  });
+});
+
+server.registerTool('check_trip_now', {
+  title: 'Check a step-free trip against the elevators out now',
+  description: 'Is a usual step-free trip still possible with the elevator closures in effect now? status: ok (as usual), slower (a longer route inside the station), detour (only another doorway works; see alternative), cut (no step-free route), none (no step-free route even with every elevator working). Decided by the graph; read answer.',
+  inputSchema: { station: stationParam, from: placeParam('Starting'), to: placeParam('Destination'), pace: paceParam },
+  annotations: liveOnly
+}, async ({ station: input, from: fromInput, to: toInput, pace = 0.9 }) => {
+  const station = stationId(input, [fromInput, toInput]);
+  const data = getStation(query, station, [], pace);
+  const from = placeId(data, fromInput, 'from'), to = placeId(data, toInput, 'to');
+  if (from === to) throw new Error('from and to are the same place. Pass two different entrance or platform IDs.');
+  const live = await liveNotices();
+  const [trip] = checkTrips(query, [{ station, from, to }], live.notices, pace);
+  if (trip.status === 'error') throw new Error(trip.error);
+  const name = point => endpoints(data).find(item => item.id === point)?.name || point;
+  const out = trip.lifts.map(id => `#${id}`).join(', ');
+  const answer = {
+    ok: `Step-free as usual: ${minutes(trip.seconds)}.`,
+    slower: `Still step-free inside the station, but ${minutes(trip.seconds)} instead of ${minutes(trip.usualSeconds)}${out ? ` because ${out} is out` : ''}.`,
+    detour: `The usual route is cut${out ? ` by ${out}` : ''}. Another doorway still works: ${name(trip.alternative?.from)} to ${name(trip.alternative?.to)}, ${minutes(trip.alternative?.seconds)}.`,
+    cut: `No step-free route now${out ? `: ${out} is out` : ''} and no other doorway reaches it.`,
+    none: 'GTFS maps no step-free route for this trip even with every elevator working.'
+  }[trip.status];
+  return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, station, from, to, status: trip.status, answer,
+    usualSeconds: trip.usualSeconds, seconds: trip.seconds, closedOnUsualRoute: trip.lifts, closedAtStation: trip.closed,
+    alternative: trip.alternative, alerts: live.notices.filter(notice => notice.station === station).map(({ id, lift, title }) => ({ id, lift, title })) });
 });
 
 await server.connect(new StdioServerTransport());

@@ -22,6 +22,7 @@
       </nav>
       <div class="top-actions">
         <button class="top-tool today-tool" id="open-today" type="button" aria-haspopup="dialog" hidden><i class="live-dot" aria-hidden="true"></i><span id="today-label">Elevators out now</span></button>
+        <button class="top-tool" id="open-agent" type="button" aria-haspopup="dialog" hidden><span data-icon="agent"></span> Agent runs</button>
         <button class="top-tool" id="open-examples" type="button" aria-haspopup="dialog" disabled><span data-icon="examples"></span> Examples</button>
         <button class="top-tool" id="open-data" type="button" aria-haspopup="dialog" disabled><span data-icon="tools"></span> Tools</button>
       </div>
@@ -34,7 +35,7 @@
             <span data-icon="chevron"></span>
           </button>
         </h1>
-        <button class="journey-controls" id="open-journey" type="button" aria-label="Edit journey" aria-describedby="journey" aria-haspopup="dialog" disabled>
+        <button class="journey-controls" id="open-journey" type="button" aria-haspopup="dialog" disabled>
           <span id="journey">
             <span class="context-field"><span class="context-label" id="journey-from-label">From</span><span id="journey-from">Loading pathways…</span></span>
             <span class="journey-arrow" data-icon="arrow"></span>
@@ -140,6 +141,10 @@
   <dialog id="today-dialog" class="workbench-dialog" aria-labelledby="today-title">
     <div class="modal-head"><h2 id="today-title">Elevators out now</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close elevators out now"></button></div>
     <div id="today-body" class="today-body"></div>
+  </dialog>
+  <dialog id="agent-dialog" class="workbench-dialog" aria-labelledby="agent-title">
+    <div class="modal-head"><h2 id="agent-title">Agent runs</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close agent runs"></button></div>
+    <div id="agent-body" class="agent-body"></div>
   </dialog>
   <dialog id="examples-dialog" class="workbench-dialog" aria-labelledby="examples-title">
     <div class="modal-head"><h2 id="examples-title">Examples</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close examples"></button></div>

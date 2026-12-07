@@ -1,0 +1,67 @@
+{
+ "axe": "4.14.1",
+ "tags": [
+  "wcag2a",
+  "wcag2aa",
+  "wcag21a",
+  "wcag21aa",
+  "wcag22aa"
+ ],
+ "viewport": "1440x900",
+ "report": [
+  {
+   "view": "Station",
+   "passes": 26,
+   "incomplete": 2,
+   "violations": []
+  },
+  {
+   "view": "Recovery",
+   "passes": 24,
+   "incomplete": 0,
+   "violations": []
+  },
+  {
+   "view": "Risk analysis",
+   "passes": 29,
+   "incomplete": 1,
+   "violations": []
+  },
+  {
+   "view": "Impact",
+   "passes": 31,
+   "incomplete": 1,
+   "violations": []
+  },
+  {
+   "view": "Evidence",
+   "passes": 23,
+   "incomplete": 1,
+   "violations": []
+  },
+  {
+   "view": "Elevators out now",
+   "passes": 18,
+   "incomplete": 0,
+   "violations": []
+  },
+  {
+   "view": "Agent runs",
+   "passes": 17,
+   "incomplete": 1,
+   "violations": []
+  },
+  {
+   "view": "Examples",
+   "passes": 15,
+   "incomplete": 0,
+   "violations": []
+  },
+  {
+   "view": "Tools",
+   "passes": 17,
+   "incomplete": 0,
+   "violations": []
+  }
+ ]
+}

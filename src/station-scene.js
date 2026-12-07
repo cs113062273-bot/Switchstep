@@ -614,7 +614,7 @@ export class StationScene {
       const button = this.marker(pin, title, {
         className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'}`,
         action: () => opts.onLift(edge.facility), selected: highlighted,
-        label: `Inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : ''}`
+        label: `${title} · inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : ''}`
       });
       if (edge.facility === failure?.facility && styled) incidentShaft = { button, ...styled, highlighted };
     }

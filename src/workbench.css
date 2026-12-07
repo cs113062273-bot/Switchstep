@@ -300,7 +300,7 @@
 .case-action { display: flex; align-items: center; gap: 5px; color: #096f6b; font-size: 12px; }
 .case-action .ico { width: 14px; height: 14px }
 .example-row:has(.reset-example) .case { align-items: start; padding-bottom: 27px }
-.reset-example { position: absolute; right: 9px; bottom: 4px; color: #202f34; background: transparent; border: 0; font-size: 11px; text-decoration: underline; padding: 2px }
+.reset-example { position: absolute; right: 9px; bottom: 2px; min-height: 24px; color: #202f34; background: transparent; border: 0; font-size: 11px; text-decoration: underline; padding: 2px 4px }
 .reset-example:hover { color: var(--mint); }
 .examples-grid .case:hover, .examples-grid .case[aria-pressed="true"] { background: var(--purple-soft) }
 .examples-grid .case[aria-pressed="true"] { box-shadow: inset 2px 0 var(--mint) }
@@ -372,3 +372,42 @@
 .audit-note { margin: 6px 0 4px; padding: 9px 11px; border-radius: 7px; background: #f3f6f7; color: #2f454c; font-size: 12.5px; line-height: 1.5 }
 .audit-note a { display: inline-flex; align-items: center; gap: 3px; color: #047061; font-weight: 700 }
 .audit-note .ico { width: 12px; height: 12px }
+
+/* Agent runs */
+#agent-dialog { width: min(1040px, calc(100% - 32px)) }
+.agent-body { padding-top: 10px }
+.agent-intro { margin: 0 0 12px; color: #33474e; font-size: 13px; line-height: 1.5 }
+.agent-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; align-items: start }
+.agent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0 }
+.agent-list button { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: #213a42; font: inherit; cursor: pointer }
+.agent-list button:hover { background: #f3f7f6 }
+.agent-list button[aria-current="true"] { border-color: #9fd3c6; background: #eef8f5 }
+.agent-list b { display: block; font-size: 13px; font-weight: 700 }
+.agent-list small { display: block; color: #4b5d64; font-size: 12px; margin-top: 1px }
+.agent-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800 }
+.agent-mark.right { background: #e3f4ec; color: #0c6b4c }
+.agent-mark.wrong { background: #fde9e7; color: #a3291f }
+.agent-question { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid #0d8a73; background: #f6faf9; color: #132f33; font-size: 14px; line-height: 1.5 }
+.agent-calls { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.agent-call { border: 1px solid var(--rule); border-radius: 8px; padding: 9px 12px }
+.agent-call.failed { border-color: #f0c8c3; background: #fffafa }
+.agent-tool { display: flex; align-items: center; gap: 8px }
+.agent-tool code { font-size: 12.5px; font-weight: 700; color: #0b5e52 }
+.agent-error-tag { font-size: 11.5px; color: #a3291f; font-weight: 700 }
+.agent-args { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 5px 0 0; font-size: 12px; color: #4b5d64 }
+.agent-args b { color: #213a42; font-weight: 700 }
+.agent-read { margin: 6px 0 0; font-size: 12px; color: #6a4b00 }
+.agent-result { margin: 6px 0 0; font-size: 13px; color: #132f33 }
+.agent-call.failed .agent-result { color: #8a2a21 }
+.agent-check { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px }
+.agent-check.same { background: #e3f4ec; color: #0c6b4c }
+.agent-check.pending { background: #f0f3f4; color: #4b5d64 }
+.agent-check.differs { background: #fde9e7; color: #a3291f }
+.agent-reply { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #f3f5f6 }
+.agent-reply span { font-size: 11.5px; font-weight: 800; color: #4b5d64; text-transform: uppercase; letter-spacing: .04em }
+.agent-reply p { margin: 4px 0 0; font-size: 13.5px; color: #132f33 }
+.agent-verdict { margin: 10px 0 0; font-size: 13px }
+.agent-verdict.right { color: #0c6b4c }
+.agent-verdict.wrong { color: #a3291f }
+.agent-show { margin-top: 12px }
+.today-copy { margin-left: auto; min-height: 28px; padding: 3px 10px; font-size: 12.5px }

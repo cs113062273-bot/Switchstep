@@ -413,7 +413,7 @@ try {
       assert.equal(await activeTab(), 'Impact');
       assert.equal(await page.locator('#outage-value').innerText(), 'No outages applied');
       const from = await page.locator('#journey-from').innerText();
-      await page.getByRole('button', { name: 'Edit journey' }).click();
+      await page.locator('#open-journey').click();
       await page.getByRole('button', { name: 'Swap origin and destination' }).click();
       await page.getByRole('button', { name: 'Apply journey' }).click();
       await ready();
@@ -463,7 +463,7 @@ try {
   // Elevators out now: the MBTA API is answered with the recorded fixture so the
   // figures are fixed, then refused so the deployed snapshot takes over.
   {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     page.setDefaultTimeout(20_000);
     watch(page);
     const fixture = readFileSync(new URL('../test/live-alerts.fixture.json', import.meta.url), 'utf8');
@@ -472,6 +472,7 @@ try {
     await page.locator('#workspace[aria-busy="false"]').waitFor();
     const today = page.locator('#open-today');
     await today.waitFor();
+    await page.waitForFunction(() => /\d/.test(document.querySelector('#today-label')?.textContent || ''));
     assert.equal(await page.locator('#today-label').innerText(), '3 elevators out now');
     await today.click();
     const body = page.locator('#today-body');
@@ -480,6 +481,9 @@ try {
     const flag = await body.locator('.live-flag').first().innerText();
     assert.match(flag, /lists Braintree[\s\S]*leaves out[\s\S]*Ashmont[\s\S]*#831/);
     assert.match(await body.innerText(), /outside the mapped pathways|Salem/);
+    await body.locator('#copy-bulletin').click();
+    await body.getByRole('button', { name: 'Bulletin copied' }).waitFor();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Step-free status, MBTA[\s\S]*No step-free way in or out\r?\n- JFK\/UMass: [\s\S]*leaves out [\s\S]*Outside the mapped pathways: Salem/);
     await body.locator('[data-live-open="place-jfk"]').click();
     await page.locator('#workspace[aria-busy="false"]').waitFor();
     assert.equal(await page.locator('#station-title').innerText(), 'JFK/UMass');
@@ -490,13 +494,40 @@ try {
     await page.reload();
     await page.locator('#workspace[aria-busy="false"]').waitFor();
     await today.waitFor();
+    await page.waitForFunction(() => /\d/.test(document.querySelector('#today-label')?.textContent || ''));
     assert.match(await page.locator('#today-label').innerText(), /^\d+ elevators? out at last update$/);
     await today.click();
     assert.match(await body.locator('.today-source').innerText(), /Snapshot from the last update/);
     await page.close();
   }
+  // Agent runs: every graph decision in each recorded run re-runs in the
+  // browser with the same answer, and the trip opens in the 3D station.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(30_000);
+    watch(page);
+    await page.goto(base);
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await page.getByRole('button', { name: 'Agent runs' }).click();
+    const body = page.locator('#agent-body');
+    await body.locator('[data-agent-run]').first().waitFor();
+    const runs = await body.locator('[data-agent-run]').count();
+    assert(runs >= 5, `Expected recorded runs, found ${runs}`);
+    for (let index = 0; index < runs; index++) {
+      await body.locator(`[data-agent-run="${index}"]`).click();
+      await body.locator('.agent-check.same').first().waitFor();
+      await page.waitForFunction(() => !document.querySelector('#agent-body .agent-check.pending'));
+      assert.equal(await body.locator('.agent-check.differs').count(), 0, `Run ${index} differs in the browser`);
+    }
+    await body.locator('[data-agent-run="0"]').click();
+    const name = (await body.locator('[data-agent-run="0"] small').innerText()).split(' · ')[0];
+    await body.locator('[data-agent-show]').click();
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    assert.equal(await page.locator('#station-title').innerText(), name);
+    await page.close();
+  }
   assert.deepEqual(failures, []);
-  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, and the live elevator view with its snapshot fallback.');
+  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, the live elevator view with its snapshot fallback, and recorded agent runs re-run in the browser.');
 } finally {
   await browser.close();
 }

@@ -6,3 +6,4 @@ dist/
 artifacts/
 scripts/.mcp-*.mjs
 .*.tmp.mjs
+scratch-tmp/
