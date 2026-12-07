@@ -101,15 +101,39 @@ report.parity.search = { queries: searches.length, rankingMismatches: searchMism
 const routing = { scenarios: 0, reachable: 0, unreachable: 0, timeMismatches: 0, reachabilityMismatches: 0,
   closedLiftUsed: 0, invalidPaths: 0 };
 const robust = { pairs: 0, compared: 0, mismatches: 0, enumeratedPaths: 0, contingencyMismatches: 0, examples: [] };
-const impact = { stations: 0, lifts: 0, mismatches: 0 };
-const validPath = (route, from, closed) => {
+const impact = { stations: 0, lifts: 0, mismatches: 0, matrixStates: 0, matrixMismatches: 0 };
+// A returned route must start at the origin, end at the requested place, be
+// connected, add up to its reported time and avoid every closed lift.
+const validPath = (route, from, closed, to = route.end) => {
   let at = from, total = 0;
   for (const edge of route.edges) {
     if (edge.from !== at) return false;
     at = edge.to;
     total += edge.seconds;
   }
-  return at === route.end && total === route.seconds && !route.edges.some(edge => edge.facility && closed.includes(edge.facility));
+  return at === route.end && at === to && total === route.seconds && !route.edges.some(edge => edge.facility && closed.includes(edge.facility));
+};
+// Entrance/platform connectivity matrices (Impact view) recomputed from raw rows.
+const matrixOf = (pairs, from, to) => from.map(a => to.map(b => Number(pairs.has(`${a}>${b}`))).join(''));
+const checkConnectivity = (raw, production, closed) => {
+  const choices = places(raw);
+  const entrances = choices.filter(point => point.kind === 'Entrance').map(point => point.id);
+  const platforms = choices.filter(point => point.kind === 'Platform').map(point => point.id);
+  const c = production.connectivity;
+  if (!entrances.length || !platforms.length) return c ? 1 : 0;
+  if (!c || [...c.entrances].sort().join() !== [...entrances].sort().join() || [...c.platforms].sort().join() !== [...platforms].sort().join()) return 1;
+  let bad = 0;
+  const same = (matrices, shut) => {
+    const pairs = connectedPairs(rawEdges(raw, shut), choices);
+    return matrices.toPlatform.join() === matrixOf(pairs, c.entrances, c.platforms).join() &&
+      matrices.toExit.join() === matrixOf(pairs, c.platforms, c.entrances).join();
+  };
+  if (!same(c.current, closed)) bad++;
+  for (const lift of production.lifts) {
+    const shut = closed.includes(lift.id) ? closed.filter(id => id !== lift.id) : [...closed, lift.id];
+    if (!same(lift.connectivity, shut)) bad++;
+  }
+  return bad;
 };
 for (const raw of snapshot.stations) {
   const choices = places(raw);
@@ -132,7 +156,7 @@ for (const raw of snapshot.stations) {
         if (!route) continue;
         if (route.seconds !== expected) routing.timeMismatches++;
         if (route.edges.some(edge => edge.facility && closure.includes(edge.facility))) routing.closedLiftUsed++;
-        if (!validPath(route, origin.id, closure)) routing.invalidPaths++;
+        if (!validPath(route, origin.id, closure, target.id)) routing.invalidPaths++;
         if (closure.length || !lifts.length) continue;
         // 3. Minimax against exhaustive enumeration of simple paths within the 60 s budget.
         robust.pairs++;
@@ -154,7 +178,9 @@ for (const raw of snapshot.stations) {
   // 4. Station impact counts against independent pair counting.
   if (lifts.length) {
     impact.stations++;
-    const production = stationImpact(projected.get(raw.id));
+    const production = stationImpact(projected.get(raw.id), { includeConnectivity: true });
+    impact.matrixStates += 1 + production.lifts.length;
+    impact.matrixMismatches += checkConnectivity(raw, production, []);
     const open = rawEdges(raw);
     const base = connectedPairs(open, choices);
     if (production.baseline !== base.size) impact.mismatches++;
@@ -177,9 +203,9 @@ for (const notice of archive.notices) {
   const closed = archivedScenario(wasm, notice.station, notice.entry).closed;
   if (closed.length) closureSets.push({ station: notice.station, closed, source: 'archived' });
 }
-const multi = snapshot.stations.filter(station => station.lifts.length >= 3);
+const candidates = snapshot.stations.filter(station => station.lifts.length >= 3);
 for (let i = 0; i < 120; i++) {
-  const station = multi[Math.floor(random() * multi.length)];
+  const station = candidates[Math.floor(random() * candidates.length)];
   const pool = station.lifts.map(lift => lift.id);
   const size = 2 + Math.floor(random() * Math.min(3, pool.length - 1));
   const closed = [];
@@ -190,27 +216,63 @@ for (let i = 0; i < 120; i++) {
   closureSets.push({ station: station.id, closed: closed.sort(), source: 'random' });
 }
 const restoration = { closureSets: closureSets.length, archivedSets: closureSets.filter(s => s.source === 'archived').length,
-  blockedPairs: 0, sizeMismatches: 0, timeMismatches: 0, sizes: {} };
+  blockedPairs: 0, sizeMismatches: 0, timeMismatches: 0, certificateFailures: 0, sizes: {} };
+// Pairs that stay connected under several closed lifts, and the doorways that
+// still serve a blocked pair, against the same raw rows.
+const multi = { reachablePairs: 0, timeMismatches: 0, invalidPaths: 0, alternatePairs: 0, alternateMismatches: 0 };
 for (const { station: id, closed } of closureSets) {
   const raw = snapshot.stations.find(station => station.id === id);
   const station = getStation(wasm, id, closed);
   const open = rawEdges(raw);
   const shut = rawEdges(raw, closed);
+  const production = stationImpact(station, { includeConnectivity: true });
+  impact.matrixStates += 1 + production.lifts.length;
+  impact.matrixMismatches += checkConnectivity(raw, production, closed);
   for (const origin of places(raw)) {
     const before = distances(open, origin.id);
     const after = distances(shut, origin.id);
     for (const target of places(raw)) {
-      if (origin.id === target.id || !before.has(target.id) || after.has(target.id)) continue;
+      if (origin.id === target.id || !before.has(target.id)) continue;
+      const result = analyze(station, origin.id, target.id, 60);
+      if (after.has(target.id)) {
+        multi.reachablePairs++;
+        if (result.fastest?.seconds !== after.get(target.id)) multi.timeMismatches++;
+        else if (!validPath(result.fastest, origin.id, closed, target.id)) multi.invalidPaths++;
+        continue;
+      }
       restoration.blockedPairs++;
       const oracle = exhaustiveRestoration(raw, closed, origin.id, target.id);
-      const produced = analyze(station, origin.id, target.id, 60).restoration;
+      const produced = result.restoration;
       restoration.sizes[oracle.size] = (restoration.sizes[oracle.size] || 0) + 1;
       if (produced?.facilities.length !== oracle.size) restoration.sizeMismatches++;
       else if (produced.seconds !== oracle.seconds) restoration.timeMismatches++;
+      // Certificate: every returned lift was closed, the returned route is
+      // valid with only those lifts reopened, and reopening exactly that set
+      // gives the reported time.
+      if (produced) {
+        const keep = closed.filter(lift => !produced.facilities.includes(lift));
+        const used = new Set(produced.edges.map(edge => edge.facility).filter(Boolean));
+        if (!produced.facilities.every(lift => closed.includes(lift) && used.has(lift)) ||
+          new Set(produced.facilities).size !== produced.facilities.length ||
+          !validPath(produced, origin.id, keep, target.id) ||
+          fastestSeconds(rawEdges(raw, keep), origin.id, target.id) !== produced.seconds) restoration.certificateFailures++;
+      }
+      // Alternate doorways for entrance/platform pairs.
+      if (origin.kind !== target.kind) {
+        multi.alternatePairs++;
+        const forwards = origin.kind !== 'Entrance';
+        const reach = forwards ? after : distances(shut, target.id, { reverse: true });
+        const expected = places(raw).filter(point => point.kind === 'Entrance' && point.id !== (forwards ? target.id : origin.id) && reach.has(point.id))
+          .map(point => `${point.id}:${reach.get(point.id)}`).sort().join();
+        const got = (result.alternateEntrances || []).filter(item => validPath(item.route, forwards ? origin.id : item.point, closed, forwards ? item.point : target.id))
+          .map(item => `${item.point}:${item.route.seconds}`).sort().join();
+        if (got !== expected) multi.alternateMismatches++;
+      }
     }
   }
 }
 report.restoration = restoration;
+report.multiClosure = multi;
 
 // 6. Latency of the queries the product issues, per engine.
 const e2e = [];
@@ -241,5 +303,6 @@ console.log(JSON.stringify(report, null, 2));
 assert.equal(projectionMismatch + parityMismatch + dependenceMismatch + noticeMismatch + searchMismatch, 0, 'Projection or parity mismatch');
 assert.equal(routing.timeMismatches + routing.reachabilityMismatches + routing.closedLiftUsed + routing.invalidPaths, 0, 'Routing mismatch');
 assert.equal(robust.mismatches + robust.contingencyMismatches, 0, 'Minimax mismatch');
-assert.equal(impact.mismatches, 0, 'Impact mismatch');
-assert.equal(restoration.sizeMismatches + restoration.timeMismatches, 0, 'Restoration mismatch');
+assert.equal(impact.mismatches + impact.matrixMismatches, 0, 'Impact mismatch');
+assert.equal(restoration.sizeMismatches + restoration.timeMismatches + restoration.certificateFailures, 0, 'Restoration mismatch');
+assert.equal(multi.timeMismatches + multi.invalidPaths + multi.alternateMismatches, 0, 'Multi-closure mismatch');

@@ -194,16 +194,24 @@ export function* timetableBatches(timetable) {
     CREATE (p)-[:DEPARTURES]->(:DepartureTable {arr:x.arr, dep:x.dep})-[:VALID_ON]->(c)`, tables);
 }
 
-export function networkData(query, date, previous, at, station, closed, pace) {
-  const effective = query(`MATCH (s:Station)-[:HAS_LIFT]->(f:Lift)<-[:CLOSES]-(n:LiftNotice)
-    WHERE s.id <> $station AND n.start <= $at AND $at < n.end
-    RETURN DISTINCT f.key AS key`, { at, station }).map(row => row.key);
-  const edges = query(`MATCH (a:Point)-[:DEPARTS]->(e:Leg)-[:ARRIVES]->(b:Point)
+const networkEdgesCypher = `MATCH (a:Point)-[:DEPARTS]->(e:Leg)-[:ARRIVES]->(b:Point)
     OPTIONAL MATCH (e)-[:NEEDS]->(f:Lift)
     WITH a,e,b,f WHERE f IS NULL OR NOT f.key IN $closed
-    RETURN e.id AS id, a.id AS from, b.id AS to, e.mode AS mode, f.id AS facility,
+    RETURN e.id AS id, a.id AS from, b.id AS to, e.mode AS mode, f.id AS facility, f.key AS liftKey,
     CASE WHEN e.meters > 0 THEN toInteger(ceil(toFloat(e.meters) / $pace)) ELSE e.seconds END AS seconds,
-    e.sign AS sign`, { closed: effective.concat(closed.map(id => `${station}/${id}`)), pace });
+    e.sign AS sign`;
+
+// With `at`, closures are fixed to the notices in effect at that instant. With
+// `at = null` every pathway is returned with its lift key, and the archived
+// notice windows are returned so a replay can evaluate status at each check.
+export function networkData(query, date, previous, at, station, closed, pace) {
+  const timeVarying = at == null;
+  const effective = timeVarying ? [] : query(`MATCH (s:Station)-[:HAS_LIFT]->(f:Lift)<-[:CLOSES]-(n:LiftNotice)
+    WHERE s.id <> $station AND n.start <= $at AND $at < n.end
+    RETURN DISTINCT f.key AS key`, { at, station }).map(row => row.key);
+  const edges = query(networkEdgesCypher, { closed: effective.concat(closed.map(id => `${station}/${id}`)), pace });
+  const notices = timeVarying ? query(`MATCH (f:Lift)<-[:CLOSES]-(n:LiftNotice)
+    RETURN f.key AS key, n.id AS id, n.start AS start, n.end AS end ORDER BY start, key`) : undefined;
   const points = query(`MATCH (s:Station)-[:HAS_POINT]->(p:Point)
     RETURN p.id AS id, p.name AS name, p.kind AS kind, s.id AS station, s.name AS stationName`);
   const patterns = query(`MATCH (p:ServicePattern)-[call:CALLS_AT]->(stop:Point)
@@ -219,7 +227,7 @@ export function networkData(query, date, previous, at, station, closed, pace) {
       ...(yesterday ? [{ ...row, offset: -86400 }] : []),
       ...(tomorrow ? [{ ...row, offset: 86400 }] : [])
     ]);
-  return { edges, points, patterns, active };
+  return { edges, points, patterns, active, ...(notices ? { notices } : {}) };
 }
 
 export function archivedScenario(query, station, entry) {

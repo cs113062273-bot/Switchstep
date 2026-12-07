@@ -53,7 +53,7 @@ export function buildGroundStation(center, width, depth, floorHeight, { entrance
     alongZ ? platformWidth : platformLength, alongZ ? platformLength : platformWidth, Math.max(5, floorHeight * .45),
     { use: 'platform', opacity, textures, tactileSide: railSign }));
   group.add(stationDeck(axis.vector(roadAcross, -.48, 0), alongZ ? roadWidth : run, alongZ ? run : roadWidth, floorHeight,
-    { use: 'street', opacity, textures }));
+    { use: 'road', opacity, textures }));
 
   const ballastWidth = 25;
   block(paint.ballast, railSign * (span / 2 + ballastWidth / 2), -.68, platformAlong, ballastWidth, 1, trackLength);

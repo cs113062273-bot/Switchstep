@@ -25,6 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Independent oracle verification
+        run: npm run bench:verify
+      - name: Time-dependent replay matches the shipped recovery analysis
+        run: npm run bench:temporal
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Verify the production build in Chromium

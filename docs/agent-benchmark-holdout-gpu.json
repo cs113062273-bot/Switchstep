@@ -1,0 +1,692 @@
+{
+  "model": "qwen2.5:7b",
+  "seed": 20261207,
+  "questions": 64,
+  "stations": 38,
+  "composition": {
+    "exitYes": 11,
+    "exitNo": 12,
+    "threeYes": 3,
+    "threeNo": 6,
+    "never": 4,
+    "repairSome": 10,
+    "repairNone": 6,
+    "exitSome": 8,
+    "exitNone": 4
+  },
+  "maxPathwaysPerStation": 260,
+  "conditions": {
+    "modelOnly": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": null,
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 19,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 19,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 9,
+        "questions": 36,
+        "reachabilityCorrect": 16,
+        "reachable": {
+          "correct": 0,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 9,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 6,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 7,
+        "medianErrorSeconds": 131,
+        "p95ErrorSeconds": 314,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 6,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 3,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 3,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 4,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 6,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 3,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 4,
+        "questions": 12,
+        "none": {
+          "correct": 4,
+          "questions": 4
+        },
+        "some": {
+          "correct": 0,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 9,
+      "unsupportedClaims": 12,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 0.1,
+      "p95Seconds": 0.5,
+      "failedRequests": 0
+    },
+    "rawData": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": null,
+      "ollamaRetries": 3,
+      "all": {
+        "correct": 4,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 4,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 2,
+        "questions": 36,
+        "reachabilityCorrect": 4,
+        "reachable": {
+          "correct": 1,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 1,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 2,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 3,
+        "medianErrorSeconds": 108,
+        "p95ErrorSeconds": 228,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 2,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 0,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 2,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 0,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 2,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 0,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 0,
+        "questions": 12,
+        "none": {
+          "correct": 0,
+          "questions": 4
+        },
+        "some": {
+          "correct": 0,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 23,
+      "unsupportedClaims": 7,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 1.1,
+      "p95Seconds": 2.1,
+      "failedRequests": 0
+    },
+    "toolsV1": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs at commit 334ee0d",
+      "ollamaRetries": 4,
+      "all": {
+        "correct": 16,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 16,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 7,
+        "questions": 36,
+        "reachabilityCorrect": 12,
+        "reachable": {
+          "correct": 1,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 6,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 3,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 6,
+        "medianErrorSeconds": 129.5,
+        "p95ErrorSeconds": 323,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 6,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 2,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 1,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 3,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 6,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 4,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 3,
+        "questions": 12,
+        "none": {
+          "correct": 3,
+          "questions": 4
+        },
+        "some": {
+          "correct": 0,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 11,
+      "unsupportedClaims": 11,
+      "toolCalls": 361,
+      "toolErrors": 223,
+      "medianSeconds": 3,
+      "p95Seconds": 6.2,
+      "failedRequests": 0
+    },
+    "toolsV2": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs at commit e830ddd",
+      "ollamaRetries": 4,
+      "all": {
+        "correct": 25,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 25,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 15,
+        "questions": 36,
+        "reachabilityCorrect": 20,
+        "reachable": {
+          "correct": 7,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 8,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 11,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 12,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 345,
+        "exact": 7
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 5,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 3,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 8,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 5,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 5,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 4,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 5,
+        "questions": 12,
+        "none": {
+          "correct": 4,
+          "questions": 4
+        },
+        "some": {
+          "correct": 1,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 4,
+      "unsupportedClaims": 12,
+      "toolCalls": 153,
+      "toolErrors": 63,
+      "medianSeconds": 1.4,
+      "p95Seconds": 4.2,
+      "failedRequests": 3
+    },
+    "toolsSchema": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 33,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 33,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 25,
+        "questions": 36,
+        "reachabilityCorrect": 27,
+        "reachable": {
+          "correct": 10,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 15,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 19,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 12,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 171,
+        "exact": 8
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 5,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 3,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 16,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 3,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 5,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 6,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 3,
+        "questions": 12,
+        "none": {
+          "correct": 3,
+          "questions": 4
+        },
+        "some": {
+          "correct": 0,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 3,
+      "unsupportedClaims": 8,
+      "toolCalls": 160,
+      "toolErrors": 62,
+      "medianSeconds": 1.5,
+      "p95Seconds": 3,
+      "failedRequests": 3
+    },
+    "toolsRepair": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 33,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 33,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 24,
+        "questions": 36,
+        "reachabilityCorrect": 26,
+        "reachable": {
+          "correct": 10,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 14,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 18,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 12,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 345,
+        "exact": 9
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 6,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 4,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 14,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 3,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 6,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 6,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 3,
+        "questions": 12,
+        "none": {
+          "correct": 3,
+          "questions": 4
+        },
+        "some": {
+          "correct": 0,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 6,
+      "unsupportedClaims": 5,
+      "toolCalls": 194,
+      "toolErrors": 94,
+      "medianSeconds": 1.65,
+      "p95Seconds": 5.8,
+      "failedRequests": 3
+    },
+    "toolsV3": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 1,
+      "all": {
+        "correct": 43,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 43,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 23,
+        "questions": 36,
+        "reachabilityCorrect": 25,
+        "reachable": {
+          "correct": 8,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 15,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 16,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 10,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 345,
+        "exact": 7
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 13,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 4,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 12,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 7,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 13,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 7,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 7,
+        "questions": 12,
+        "none": {
+          "correct": 4,
+          "questions": 4
+        },
+        "some": {
+          "correct": 3,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 5,
+      "unsupportedClaims": 9,
+      "toolCalls": 149,
+      "toolErrors": 66,
+      "medianSeconds": 1.55,
+      "p95Seconds": 3.3,
+      "failedRequests": 4
+    }
+  }
+}

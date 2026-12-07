@@ -114,7 +114,9 @@ export function stationTextures(renderer) {
 }
 
 const deckFinishes = {
-  street: { map: 'asphalt', color: 0xadb9bd, edge: 0x56656d, roughness: .97, repeat: 9, bump: .05 },
+  // GTFS street levels are pavement; 'road' is the schematic roadway beside them.
+  street: { map: 'sidewalk', color: 0xc3c9c6, edge: 0x66757c, roughness: .86, repeat: 13, bump: .04 },
+  road: { map: 'asphalt', color: 0xadb9bd, edge: 0x56656d, roughness: .97, repeat: 9, bump: .05 },
   platform: { map: 'platform', color: 0xb8c3cd, edge: 0x72838e, roughness: .85, repeat: 17, bump: .045 },
   mezzanine: { map: 'limestone', color: 0xd0bda2, edge: 0xa18565, roughness: .61, repeat: 12, bump: .038 },
   terminal: { map: 'terminal', color: 0xa4c0c1, edge: 0x557a82, roughness: .73, repeat: 15, bump: .042 },
@@ -180,7 +182,7 @@ export function stationDeck(center, width, depth, floorHeight, { opacity, use, p
   deck.add(cap);
 
   const top = -.5 + finishDepth;
-  if (use === 'street') {
+  if (use === 'road') {
     const alongZ = depth > width;
     const run = alongZ ? depth : width;
     const span = alongZ ? width : depth;
@@ -206,6 +208,7 @@ export function stationDeck(center, width, depth, floorHeight, { opacity, use, p
         bumpScale: style.bump, color: style.color, roughness: style.roughness });
       groundPlane(deck, inset, area.x, area.z, area.width, area.depth, top + .15, style.repeat);
     }
+    if (tactileSide === 0) return deck;
     const strip = new THREE.MeshStandardMaterial({ ...surface, map: textures.tactile, color: 0xffe0a1, roughness: .9 });
     const alongZ = area.depth > area.width;
     const breadth = Math.min(4.2, (alongZ ? area.width : area.depth) * .14);

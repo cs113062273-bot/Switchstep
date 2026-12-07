@@ -148,6 +148,92 @@ export function archiveDetour(query, station, from, to, at, closed, pace = 0.9, 
   return { date, plan, agency: { ...review, matchesFastest, witness, conflicts: notice.conflicts || [] } };
 }
 
+export const RECHECK_SECONDS = 60;
+
+/**
+ * Replays the "wait and replan" policy over an archived disruption. The rider
+ * plans with the lift states visible at that moment, follows the plan, and
+ * replans from the current point when a planned lift is found closed. With no
+ * route, the rider waits and checks again every `poll` seconds. Planning never
+ * reads a notice end time: only the outcome of the replay depends on when the
+ * archive says a lift reopened. Closures in `closed` are treated as lasting
+ * through the whole horizon.
+ */
+export function recheckJourney(query, station, from, to, at, closed, pace = 0.9,
+  { poll = RECHECK_SECONDS, horizon = 5400, maxRides = 2 } = {}) {
+  const choices = endpoints(station);
+  const goals = new Set(to === ANY_EXIT
+    ? choices.filter(point => point.kind === 'Entrance' && point.id !== from).map(point => point.id)
+    : choices.filter(point => point.id === to && point.id !== from).map(point => point.id));
+  if (!station.points.some(point => point.id === from) || !goals.size) throw new Error('Choose mapped points for the recheck replay.');
+  const { date, previous, seconds } = bostonTime(at);
+  const data = networkData(query, date, previous, null, station.id, closed, pace);
+  const network = buildNetwork(data);
+  const cache = new Map();
+  const observedAt = local => {
+    if (!cache.has(local)) {
+      const epoch = at + local - seconds;
+      cache.set(local, new Set(data.notices.filter(notice => notice.start <= epoch && epoch < notice.end).map(notice => notice.key)));
+    }
+    return cache.get(local);
+  };
+  const end = seconds + horizon;
+  const steps = [];
+  let rider = { point: from, at: seconds, rides: 0 };
+  let impossible = null;
+  let plans = 0;
+  let discoveries = 0;
+  const wait = (point, start, stop) => {
+    const last = steps.at(-1);
+    if (last?.type === 'wait' && last.from === point && last.end === start) last.end = stop;
+    else steps.push({ type: 'wait', from: point, to: point, start, end: stop });
+  };
+  while (rider.at < end) {
+    const closures = observedAt(rider.at);
+    const signature = [...closures].sort().join('|');
+    // A later departure with the same visible state cannot find a train the
+    // previous search missed, because both share the same absolute horizon.
+    if (!impossible || impossible.point !== rider.point || impossible.rides !== rider.rides || impossible.signature !== signature) {
+      const route = planTimetable(network, rider.point, goals, rider.at, {
+        maxRides, ridesTaken: rider.rides, horizon: end - rider.at,
+        walkStart: (walk, time) => closures.has(walk.liftKey) ? null : time
+      });
+      plans++;
+      if (route) {
+        let blocked = null;
+        let rides = rider.rides;
+        for (const step of route.edges) {
+          if (step.type !== 'ride' && step.liftKey && observedAt(step.start).has(step.liftKey)) {
+            blocked = step;
+            break;
+          }
+          if (step.type === 'ride') rides++;
+          steps.push(step);
+        }
+        if (!blocked) {
+          const arrival = route.arrival;
+          const edges = explainTimetable({ edges: steps }, network.points).edges;
+          const waits = edges.filter(step => step.type === 'wait').map(step => ({
+            ...step, reopened: [...observedAt(step.start)].filter(key => !observedAt(step.end).has(key))
+          }));
+          return { from, end: route.end, departure: seconds, arrival, seconds: arrival - seconds, rides, plans, discoveries,
+            waitingSeconds: waits.reduce((sum, step) => sum + step.end - step.start, 0), waits,
+            edges: edges.map(step => step.type === 'wait' ? waits.find(item => item.start === step.start) : step), date };
+        }
+        discoveries++;
+        rider = { point: blocked.from, at: blocked.start, rides };
+        impossible = null;
+        continue;
+      }
+      impossible = { point: rider.point, rides: rider.rides, signature };
+    }
+    const next = Math.min(end, rider.at + poll);
+    wait(rider.point, rider.at, next);
+    rider = { ...rider, at: next };
+  }
+  return { from, departure: seconds, seconds: null, plans, discoveries, date };
+}
+
 export function serviceClock(seconds) {
   const day = 86400;
   const local = (seconds % day + day) % day;

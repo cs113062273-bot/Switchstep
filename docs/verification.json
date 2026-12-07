@@ -42,6 +42,7 @@
     "blockedPairs": 5722,
     "sizeMismatches": 0,
     "timeMismatches": 0,
+    "certificateFailures": 0,
     "sizes": {
       "1": 4512,
       "2": 1144,
@@ -52,68 +53,77 @@
   "impact": {
     "stations": 65,
     "lifts": 199,
-    "mismatches": 0
+    "mismatches": 0,
+    "matrixStates": 1204,
+    "matrixMismatches": 0
   },
   "latency": {
     "native": {
       "station topology": {
         "samples": 90,
-        "p50": 2.84,
-        "p95": 17.02,
-        "p99": 91.01
+        "p50": 2.44,
+        "p95": 13.43,
+        "p99": 44.36
       },
       "lift dependencies": {
         "samples": 90,
-        "p50": 0.55,
-        "p95": 1.63,
-        "p99": 2.28
+        "p50": 0.43,
+        "p95": 1.15,
+        "p99": 2.17
       },
       "archived notice replay": {
         "samples": 159,
-        "p50": 0.23,
-        "p95": 0.62,
-        "p99": 3.87
+        "p50": 0.17,
+        "p95": 0.38,
+        "p99": 0.52
       },
       "hybrid search": {
         "samples": 16,
-        "p50": 4.45,
-        "p95": 17.36,
-        "p99": 17.36
+        "p50": 3.63,
+        "p95": 4.64,
+        "p99": 4.64
       }
     },
     "wasm": {
       "station topology": {
         "samples": 542,
-        "p50": 2.76,
-        "p95": 22.23,
-        "p99": 24.25
+        "p50": 2.72,
+        "p95": 21.8,
+        "p99": 22.4
       },
       "lift dependencies": {
         "samples": 150,
-        "p50": 0.51,
-        "p95": 1.06,
-        "p99": 1.4
+        "p50": 0.47,
+        "p95": 0.91,
+        "p99": 1.19
       },
       "archived notice replay": {
         "samples": 318,
-        "p50": 0.15,
-        "p95": 0.31,
-        "p99": 0.56
+        "p50": 0.14,
+        "p95": 0.25,
+        "p99": 0.46
       },
       "hybrid search": {
         "samples": 16,
-        "p50": 5.34,
-        "p95": 16.22,
-        "p99": 16.22
+        "p50": 4.31,
+        "p95": 9.91,
+        "p99": 9.91
       }
     },
     "endToEnd": {
       "samples": 60,
-      "p50": 13.12,
-      "p95": 91.44,
-      "p99": 94.89
+      "p50": 12.54,
+      "p95": 82.61,
+      "p99": 84.58
     },
     "note": "Milliseconds per query over every product query issued during verification. WASM times are Relate elapsed_ms; native times include the Node binding call. End-to-end is one full recoveryAnalysis call through WASM."
+  },
+  "multiClosure": {
+    "reachablePairs": 15988,
+    "timeMismatches": 0,
+    "invalidPaths": 0,
+    "alternatePairs": 2980,
+    "alternateMismatches": 0
   },
   "environment": {
     "node": "v24.14.0",
@@ -121,6 +131,6 @@
     "cpu": "13th Gen Intel(R) Core(TM) i5-13400F",
     "relate": "1.5.0",
     "data": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
-    "seconds": 163
+    "seconds": 165
   }
 }

@@ -4,7 +4,7 @@ import './spatial.css';
 import './analysis.css';
 import './workbench.css';
 import { drawProfile, timeText } from './profile.js';
-import { ANY_EXIT } from './routing.js';
+import { ANY_EXIT, backupRoute, modelAvailable, sharedRoute } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
 import { serviceClock } from './timetable.js';
 import { connectivityMatrix, directions, frontierChart, html, railDiagram, relationRows, stationRouteDiagram } from './analysis-ui.js';
@@ -40,7 +40,9 @@ const exampleRoutes = [
   { label: 'Historical elevator outage', detail: 'South Station · Nov 28 · #926', station: 'place-sstat', from: 'door-sstat-outmainelev',
     to: 'NEC-2287-04', notice: '1047953-926-1795898822-1795903861' },
   { label: 'Rail turnback recovery', detail: 'Revere Beach · #885', station: 'place-rbmnl', from: '70058', to: ANY_EXIT, notice: '1047077' },
-  { label: 'Conflicting accessibility records', detail: 'Copley · #977 closure · #976 disputed', station: 'place-coecl', from: '70155', to: ANY_EXIT, notice: '1047601' }
+  { label: 'Conflicting accessibility records', detail: 'Copley · #977 closure · #976 disputed', station: 'place-coecl', from: '70155', to: ANY_EXIT, notice: '1047601' },
+  { label: 'Wait for a reopened lift', detail: 'Community College · Nov 22 · #933', station: 'place-ccmnl', from: '70028', to: ANY_EXIT,
+    notice: '1046911-933-1795348141-1795352222' }
 ];
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -80,9 +82,15 @@ function workerCall(type, payload = {}, transfer = [], signal) {
 let source;
 let archiveSource;
 let stations = [];
+let recentStations = [];
+// Major transfer hubs suggested after the current and recently opened stations.
+const HUB_STATIONS = ['place-sstat', 'place-north', 'place-pktrm', 'place-dwnxg', 'place-gover', 'place-bbsta', 'place-state'];
 let station;
 let sample = true;
 let selectedCase = -1;
+// The scenario last opened at each station, so choosing the station again
+// from the list returns to what was on screen there.
+const lastStationKey = new Map();
 let closed = new Set();
 let result;
 let activeFailure;
@@ -102,12 +110,15 @@ let evidenceSource = 'planned';
 let directionEdge = '';
 let dependencyEdges = new Map();
 let impactLiftId = '';
+let impactScope = 'station';
+let networkRanking = null;
 let matrixDirection = 'toPlatform';
 let previewLifts = new Map();
 let analysisScroll = new Map();
 let analysisDisclosures = new Map();
 let previews = new Set();
 let cameraStates = new Map();
+let renderedJourney = '';
 let renderedScene = '';
 let scenarioKey = '';
 let switchingScenario = false;
@@ -155,8 +166,6 @@ function liftText(id) {
   return lift?.inferred ? compactLift(lift) : `#${id} · ${compactLift(lift)}`;
 }
 function pointName(id) {
-  if (id === 'door-sstat-bus' && sample) return 'Bus terminal entrance';
-  if (id === '70058' && sample) return 'Wonderland-bound platform';
   return id === ANY_EXIT ? 'Any mapped exit' : (pointMap.get(id)?.name || id);
 }
 function positiveTime(seconds) {
@@ -184,7 +193,7 @@ function cases() {
       </div>`;
     }).join('')}</section>`;
   if (!panel.childElementCount || $('examples-dialog').open) {
-    panel.innerHTML = group('Simulated disruptions', 0, 3) + group('Recorded MBTA incidents', 3, 6);
+    panel.innerHTML = group('Simulated disruptions', 0, 3) + group('Recorded MBTA incidents', 3, exampleRoutes.length);
   } else {
     for (const button of panel.querySelectorAll('[data-case]')) button.setAttribute('aria-pressed', String(Number(button.dataset.case) === selectedCase));
   }
@@ -217,7 +226,14 @@ function setJourneyControls(disabled) {
 }
 
 function setupSource(payload, isSample) {
+  networkRanking = null;
+  impactScope = 'station';
   ({ stations, source } = payload);
+  // Switchstep is about elevator outages: stations without a mapped elevator
+  // have nothing to analyse, so they are left out of the station list.
+  if (stations.some(item => item.lifts > 0)) stations = stations.filter(item => item.lifts > 0);
+  recentStations = [];
+  lastStationKey.clear();
   rememberedScenarios.clear();
   scenarioKey = '';
   archiveSource = payload.archive;
@@ -225,13 +241,64 @@ function setupSource(payload, isSample) {
   statusSnapshot = null;
   showStatusSnapshot();
   $('station-picker').disabled = false;
-  $('station-count').textContent = `${stations.length} stations with mapped pathways`;
+  $('station-count').textContent = `${stations.length} stations with mapped elevators`;
   $('attribution').innerHTML = sample
     ? `<strong>Station data</strong> <a href="https://www.mass.gov/lists/mbta-and-transit-data-for-developers" target="_blank" rel="noopener">MassDOT / MBTA</a> · <a href="${html(source.terms)}" target="_blank" rel="noopener">Data terms</a> · GTFS snapshot`
     : `<strong>Station data</strong> ${html(source.name)} · Imported GTFS`;
   $('live-alerts').hidden = !sample;
   engineStatus('Relate WASM');
   cases();
+}
+
+// Places reachable step-free from a point (or that reach it, with reverse)
+// with every elevator working, from the station's mapped pathways.
+function stepFreeReach(start, reverse = false) {
+  const next = new Map();
+  for (const edge of station.edges) {
+    const [a, b] = reverse ? [edge.to, edge.from] : [edge.from, edge.to];
+    if (!next.has(a)) next.set(a, []);
+    next.get(a).push(b);
+  }
+  const seen = new Set([start]);
+  const queue = [start];
+  while (queue.length) for (const id of next.get(queue.shift()) || []) if (!seen.has(id)) { seen.add(id); queue.push(id); }
+  return seen;
+}
+
+// Fastest step-free times from a point with every elevator working, and
+// whether that fastest path rides an elevator.
+function fastestFrom(start) {
+  const best = new Map([[start, { t: 0, lift: false }]]);
+  const queue = [start];
+  while (queue.length) {
+    queue.sort((a, b) => best.get(a).t - best.get(b).t);
+    const id = queue.shift();
+    const here = best.get(id);
+    for (const edge of station.edges) {
+      if (edge.from !== id) continue;
+      const t = here.t + edge.seconds;
+      if (t < (best.get(edge.to)?.t ?? Infinity)) {
+        best.set(edge.to, { t, lift: here.lift || Boolean(edge.facility) });
+        queue.push(edge.to);
+      }
+    }
+  }
+  return best;
+}
+
+// Default journey: an entrance to a rail platform whose fastest step-free
+// path rides an elevator, so a station opens on what an outage would break.
+function liftJourney(entrances, platforms) {
+  const rail = platforms.filter(point => !/(bus|busway|shuttle)/i.test(`${point.name} ${point.level}`));
+  for (const needLift of [true, false]) {
+    for (const entrance of entrances) {
+      const best = fastestFrom(entrance.id);
+      const target = rail.filter(point => best.has(point.id) && (!needLift || best.get(point.id).lift))
+        .sort((a, b) => best.get(a.id).t - best.get(b.id).t)[0];
+      if (target) return [entrance.id, target.id];
+    }
+  }
+  return null;
 }
 
 function routeOptions(preferredFrom, preferredTo) {
@@ -248,11 +315,20 @@ function routeOptions(preferredFrom, preferredTo) {
   $('route-from').innerHTML = options;
   $('route-to').innerHTML = options + (station.choices.some(point => point.kind === 'Entrance') ? '<option value="@exit">Any mapped exit</option>' : '');
   const valid = new Set(station.choices.map(point => point.id));
-  const first = valid.has(preferredFrom) ? preferredFrom : station.choices.find(point => point.kind === 'Entrance')?.id || station.choices[0]?.id;
+  // Defaults prefer an entrance and platform that GTFS connects step-free.
+  const entrances = station.choices.filter(point => point.kind === 'Entrance');
+  const platforms = station.choices.filter(point => point.kind === 'Platform');
+  const connected = id => platforms.some(point => point.id !== id && stepFreeReach(id).has(point.id));
+  const journey = valid.has(preferredFrom) ? null : liftJourney(entrances, platforms);
+  const first = valid.has(preferredFrom) ? preferredFrom : journey?.[0] || entrances.find(point => connected(point.id))?.id ||
+    entrances[0]?.id || station.choices[0]?.id;
+  if (!valid.has(preferredTo) && journey && first === journey[0]) preferredTo = journey[1];
+  const reach = stepFreeReach(first);
   $('route-from').value = first;
   $('route-to').value = (preferredTo === ANY_EXIT && station.choices.some(point => point.kind === 'Entrance' && point.id !== first))
     ? ANY_EXIT : valid.has(preferredTo) && preferredTo !== first ? preferredTo :
-      station.choices.find(point => point.id !== first && point.kind === 'Platform')?.id || station.choices.find(point => point.id !== first)?.id || '';
+      platforms.find(point => point.id !== first && reach.has(point.id))?.id || platforms.find(point => point.id !== first)?.id ||
+      station.choices.find(point => point.id !== first)?.id || '';
 }
 
 function showLifts() {
@@ -314,10 +390,13 @@ function recoverySignature(option) {
   return option && `${option.kind}:${option.from}:${option.to}:${routeSignature(option.route)}`;
 }
 
+// A saved view (camera and model origin) only fits the journey it was drawn for.
+const journeyKey = () => `${station?.id}:${getSelection().from}:${getSelection().to}:${replayAlternate()?.from || ''}`;
+
 function rememberCamera() {
   if (!renderedScene || !stationScene || !scenarioKey) return;
   const pose = stationScene.saveCamera();
-  if (pose) cameraStates.set(renderedScene, pose);
+  if (pose) cameraStates.set(renderedScene, { ...pose, journey: renderedJourney });
 }
 
 function planPresentation() {
@@ -355,6 +434,7 @@ function showLoading(message) {
 async function selectStation(id, preferred = {}, key = `station:${id}`, reset = false) {
   if (!reset && scenarioKey === key && station && !switchingScenario && (!preferred.from || preferred.from === getSelection().from)) return;
   rememberScenario();
+  recentStations = [id, ...recentStations.filter(item => item !== id)].slice(0, 4);
   if (reset) rememberedScenarios.delete(key);
   const saved = rememberedScenarios.get(key);
   const requestedFrom = preferred.from;
@@ -368,6 +448,7 @@ async function selectStation(id, preferred = {}, key = `station:${id}`, reset = 
   planVersion++;
   visualRequest++;
   scenarioKey = key;
+  lastStationKey.set(id, key);
   modelFallback = false;
   switchingScenario = true;
   stopReplay();
@@ -579,7 +660,7 @@ function selectedRailPlan() {
 function showSummary() {
   const panel = $('summary');
   const failure = activeFailure;
-  const recommendation = result?.recommended;
+  const recommendation = backupRoute(result, failure);
   const route = selectedRailPlan();
   const closureLabel = archivedNotice ? 'Recorded outage' : failure ? 'Simulated outage' : closed.size ? 'Simulated closures' : 'Step-free transfer';
   let content = '';
@@ -589,24 +670,50 @@ function showSummary() {
     const recommendedTime = sameLift ? sameLift.seconds : recommendation?.seconds;
     const saved = failure.seconds != null && recommendedTime != null ? failure.seconds - recommendedTime : null;
     const extra = recommendation && recommendation.seconds - result.fastest.seconds;
-    content = `<h2>${saved > 0 ? `<strong>${timeText(saved)}</strong><span>saved</span>` : recommendedTime != null && failure.seconds == null ? 'The backup stays connected' : 'Recover from the failed elevator'}</h2>
+    const alternate = failure.seconds == null && replayAlternate();
+    const alternateLabel = alternate?.kind === 'exit' ? 'Other exit' : 'Other entrance';
+    // Stranded: no detour, no backup and no other doorway in the station.
+    const stranded = failure.seconds == null && recommendedTime == null && !alternate;
+    const target = getSelection().to === ANY_EXIT ? 'an exit' : pointName(getSelection().to);
+    content = stranded ? `<h2>No step-free route to ${html(target)}</h2>
+      <p class="summary-copy">GTFS maps no step-free way around ${html(liftText(failure.facility))} and no other doorway that avoids it. Options outside the station are under Recovery.</p>
+      <div class="comparison">${comparisonRow('Normal service', result.fastest.seconds, 'plan')}${comparisonRow(`With ${/^\d+$/.test(failure.facility) ? `#${html(failure.facility)}` : 'the elevator'} out`, null, 'fast')}</div>` : `<h2>${saved > 0 ? `<strong>${timeText(saved)}</strong><span>saved</span>` : recommendedTime != null && failure.seconds == null ? 'The backup stays connected'
+      : alternate ? `${alternateLabel === 'Other exit' ? 'Leave by' : 'Enter at'} ${html(pointName(alternate.kind === 'exit' ? alternate.route.end : alternate.from))}`
+      : failure.seconds != null ? `<strong>${timeText(failure.seconds)}</strong><span>with the detour</span>` : 'Recover from the failed elevator'}</h2>
       ${extra > 0 ? `<p class="summary-copy">Backup adds ${timeText(extra)} in normal service.</p>` : ''}
+      ${alternate ? `<p class="summary-copy">No step-free way around ${liftText(failure.facility)} inside the station. The street walk between doorways is not mapped.</p>` : ''}
       <div class="comparison">
       ${comparisonRow('With detour', failure.seconds, 'fast')}
-      ${comparisonRow('With backup', recommendedTime, 'plan')}
+      ${alternate ? comparisonRow(alternateLabel, alternate.route.seconds, 'plan') : recommendation ? comparisonRow('With backup', recommendedTime, 'plan') : ''}
       </div>`;
+    if (stranded) content += '<button type="button" class="text-button" data-view="options">View recovery options →</button>';
     const label = replayState === 'playing' ? 'Pause replay' : replayState === 'paused'
       ? reducedReplay.matches ? 'Next replay step' : 'Resume replay' : 'Replay elevator failure';
-    action = `<button type="button" class="summary-action" data-replay aria-label="${label}">
-      <span aria-hidden="true">${replayState === 'playing' ? 'Ⅱ' : '▶'}</span> ${label}</button>`;
+    action = replayChapters().length > 1 ? `<button type="button" class="summary-action" data-replay aria-label="${label}">
+      <span aria-hidden="true">${replayState === 'playing' ? 'Ⅱ' : '▶'}</span> ${label}</button>` : '';
   } else if (route?.rides) {
     content = `<h2><strong>${timeText(route.seconds)}</strong><span>to ${pointMap.get(route.end)?.kind === 'Platform' ? 'the platform' : 'a mapped exit'}</span></h2><p class="summary-copy">${route.rides} scheduled ${route.rides === 1 ? 'ride' : 'rides'} · Arrival ${serviceClock(route.arrival)} ET</p>`;
     action = '<button type="button" class="summary-action" data-view="options">View rail recovery</button>';
+  } else if (!result?.fastest && waitOnly()) {
+    const wait = waitOnly();
+    const reopening = wait.route.waits.find(step => step.reopened.length);
+    content = `<h2><strong>${timeText(wait.totalSeconds)}</strong><span>if you wait for the lift</span></h2>
+      <p class="summary-copy">No scheduled detour within two rides.${reopening ? ` The archive shows ${html(reopenedLifts(reopening))} back at ${serviceClock(reopening.end)} ET.` : ''}</p>`;
+    action = '<button type="button" class="summary-action" data-view="options">View recovery options</button>';
   } else if (result?.fastest) {
     const incident = worstIncident();
     content = `<h2><strong>${timeText(result.fastest.seconds)}</strong><span>mapped transfer</span></h2>
       <p class="summary-copy">${incident ? 'Test a lift on the fastest route.' : 'This journey uses no mapped elevators.'}</p>`;
-    if (incident) action = `<button type="button" class="summary-action" data-select-replay="${html(incident.edge)}"><span aria-hidden="true">▶</span> Replay elevator failure</button>`;
+    if (incident) action = `<button type="button" class="summary-action" data-select-replay="${html(incident.edge)}"><span aria-hidden="true">▶</span> Simulate elevator failure</button>`;
+  } else if (result && !result.baseline && !archivedNotice?.conflicts?.length) {
+    // Not an outage: GTFS never connects these two places step-free.
+    const { from, to } = getSelection();
+    const starts = to === ANY_EXIT ? [] : station.choices.filter(point => point.kind === 'Entrance' && point.id !== from &&
+      point.id !== to && stepFreeReach(to, true).has(point.id)).slice(0, 2);
+    content = `<h2>No step-free route mapped</h2>
+      <p class="summary-copy">MBTA's GTFS has no step-free path from ${html(pointName(from))} to ${html(to === ANY_EXIT ? 'an exit' : pointName(to))}, even with every elevator working.</p>
+      ${starts.length ? `<p>Step-free from ${starts.map(point => html(pointName(point.id))).join(' or ')}.</p>` : ''}`;
+    if (starts.length) action = `<button type="button" class="summary-action" data-start-at="${html(starts[0].id)}">Start at ${html(pointName(starts[0].id))}</button>`;
   } else if (result) {
     const conflict = archivedNotice?.conflicts?.some(item => item.reason === 'inaccessible_endpoint');
     content = `<h2>${conflict ? 'MBTA and GTFS disagree about access' : 'The direct route is disconnected'}</h2>
@@ -620,23 +727,80 @@ function showSummary() {
   if (focused !== null) panel.querySelector('[data-replay]')?.focus({ preventScroll: true });
 }
 
+function waitOnly() {
+  const options = recoveryOptions();
+  return options.every(option => option.kind === 'wait' || option.conditional) ? options.find(option => option.kind === 'wait') : null;
+}
+
 function comparisonRow(label, seconds, type) {
   return `<div class="comparison-row ${type}"><span>${label}</span><b>${seconds == null ? 'No path' : timeText(seconds)}</b></div>`;
 }
 
+// The elevator the replay fails: one the rider reaches partway along the
+// route and can detour around inside the station tells the most, then the
+// one whose failure costs the most time.
 function worstIncident() {
-  return result?.fastest?.attempts.reduce((worst, item) => !worst ||
-    (item.seconds ?? Infinity) > (worst.seconds ?? Infinity) ? item : worst, null);
+  const story = item => (item.prefix > 0 ? 1 : 0) + (item.recovery ? 2 : 0);
+  return result?.fastest?.attempts.reduce((worst, item) => !worst || story(item) > story(worst) ||
+    story(item) === story(worst) && (item.seconds ?? Infinity) > (worst.seconds ?? Infinity) ? item : worst, null);
 }
 
 function optionTitle(option) {
+  if (option.kind === 'wait') return 'Wait and replan';
   if (option.kind === 'rail') return option.followsAdvisory ? 'Published rail recovery' : 'Rail recovery';
   return { station: activeFailure || closed.size ? 'Station reroute' : 'Mapped station route',
     exit: 'Alternate exit', entrance: 'Alternate entrance' }[option.kind];
 }
 
 function recoveryOptions() { return result?.recovery.options || []; }
+// With no backup from the same origin, the replay's last chapter shows the
+// best mapped in-station alternative: another entrance or another exit.
+function replayAlternate() {
+  // Another doorway only when the failed landing has no detour of its own.
+  if (!activeFailure || activeFailure.recovery || backupRoute(result, activeFailure)) return null;
+  const option = recoveryOptions().find(item => item.kind === 'entrance' || item.kind === 'exit');
+  return option ? { route: option.route, from: option.from, kind: option.kind, leave: option.leave } : null;
+}
 function selectedRecovery() { return recoveryOptions()[recoveryIndex]; }
+
+// One title per replay chapter, shared by the replay card and the route diagram.
+function replayTitle(phase, failure = activeFailure) {
+  const lift = /^\d+$/.test(failure.facility) ? `elevator #${failure.facility}` : 'the elevator';
+  const alternate = replayAlternate();
+  if (phase === 'approach') return `Original route approaches ${lift}`;
+  if (phase === 'outage') return 'Elevator unavailable';
+  if (phase === 'detour') {
+    if (!failure.recovery) return alternate?.leave ? 'Turn back to the street' : 'No mapped route from the failed landing';
+    const earlier = result.fastest.edges.slice(0, result.fastest.edges.findIndex(edge => edge.id === failure.edge));
+    return failure.recovery.edges.some(edge => earlier.some(previous => previous.from === edge.to && previous.to === edge.from))
+      ? 'Turn back and reroute' : 'Recover from the landing';
+  }
+  if (backupRoute(result, failure)) return 'Backup from the start';
+  return alternate ? alternate.kind === 'exit' ? 'Leave by another exit' : 'Re-enter at another entrance' : 'No backup within this time budget';
+}
+
+// A wait-and-replan itinerary mixes waits, walks and rides; station views draw its walks.
+function stationLegs(option) {
+  return option?.kind === 'wait' && !option.route.rides
+    ? { ...option.route, edges: option.route.edges.filter(edge => edge.type === 'walk') } : option?.route;
+}
+
+const reopenedLifts = step => step.reopened.map(key => '#' + key.split('/').pop()).join(', ');
+
+function waitDetail(option) {
+  const { route } = option;
+  const title = edge => edge.type === 'wait' ? (edge.reopened.length ? `Wait until ${reopenedLifts(edge)} reopens` : 'Wait and recheck')
+    : edge.type === 'ride' ? `${edge.route} toward ${edge.headsign}` : edge.facility ? liftText(edge.facility) : 'Walkway';
+  const place = edge => edge.type === 'ride' ? `${edge.fromPoint.stationName} → ${edge.toPoint.stationName}`
+    : edge.type === 'wait' ? edge.fromPoint.name : `${edge.fromPoint.name} → ${edge.toPoint.name}`;
+  return `${route.rides ? '<div id="rail-slot"></div>' : ''}
+    <div class="analysis-subhead"><h3>Wait and replan</h3><span>${html(route.date)}</span></div>
+    <dl class="analysis-stats rail-stats"><div><dt>Waiting</dt><dd>${timeText(option.waitingSeconds)}</dd></div><div><dt>Station pathways</dt><dd>${timeText(option.walkingSeconds)}</dd></div><div><dt>On trains</dt><dd>${timeText(option.ridingSeconds)}</dd></div></dl>
+    <ol class="rail-leg-list">${route.edges.map(edge => `<li${edge.type === 'wait' ? ' class="wait-leg"' : ''}><b>${html(title(edge))}</b>
+      <small>${html(place(edge))} · ${serviceClock(edge.start)}–${serviceClock(edge.end)} ET</small></li>`).join('')}</ol>
+    <p class="route-scope">Lift status is checked each minute. The reopening time comes from the archived notice and is not used in advance.</p>
+    ${route.rides ? '' : '<div id="route-preview-slot"></div>'}`;
+}
 
 function walkingTime(route) {
   return route.edges.filter(edge => !edge.facility && edge.type !== 'ride')
@@ -678,7 +842,7 @@ function showOptions() {
   const headline = option => timeText(option.conditional ? option.route.seconds : option.totalSeconds);
   const status = {
     pending: railStatus === 'error' ? 'The archived timetable could not be loaded.' : 'Checking the archived timetable…',
-    no_scheduled_route: 'The archived timetable found no mapped recovery within two rides and 90 minutes.'
+    no_scheduled_route: 'No scheduled detour within two rides and 90 minutes under the closures at departure.'
   }[recovery.railStatus];
   const assistance = recovery.assistance ? `<section class="assistance"><h3>Official assistance</h3>
     ${recovery.notice?.guidance && !archivedNotice?.conflicts?.length ? `<p>${html(recovery.notice.guidance)}</p>` : ''}
@@ -695,8 +859,9 @@ function showOptions() {
     <button type="button" class="recovery-option" data-option="${index}" aria-pressed="${index === recoveryIndex}">
       <strong>${html(optionTitle(option))}</strong><time>${headline(option)}</time>
       <span>${html(pointName(option.kind === 'entrance' ? option.from : option.to))}</span>
-      <small>${option.conditional ? 'Mapped portion · Street connection unknown' : option.route.rides ? 'Scheduled journey' : 'Total journey'}</small>
-      <small class="candidate-facts">${option.route.rides ?
+      <small>${option.conditional ? 'Mapped portion · Street connection unknown' : option.kind === 'wait' ? 'Replay of the archived reopening' : option.route.rides ? 'Scheduled journey' : 'Total journey'}</small>
+      <small class="candidate-facts">${option.kind === 'wait' ?
+        `Wait ${timeText(option.waitingSeconds)} · ${option.route.rides ? `${option.route.rides} scheduled ${option.route.rides === 1 ? 'ride' : 'rides'}` : 'No trains'}` : option.route.rides ?
         `Station paths ${timeText(option.walkingSeconds)} · Wait ${timeText(option.waitingSeconds)} · ${option.route.rides - 1} ${option.route.rides === 2 ? 'transfer' : 'transfers'}` :
         `Walk ${timeText(walkingTime(option.route))} · ${option.requiredLifts.length ? 'Lifts ' + html(optionLifts(option)) : 'No lifts'}`}</small>
     </button>`).join('')}</div>` : '';
@@ -710,7 +875,8 @@ function showOptions() {
         <dl class="route-facts">
           ${recovery.incident ? `<div><dt>Elapsed before closure</dt><dd>${timeText(recovery.incident.prefix)}</dd></div>` : ''}
           ${fromLanding ? `<div><dt>Remaining from landing</dt><dd>${timeText(chosen.route.seconds)}</dd></div>` : ''}
-          <div><dt>${fromLanding ? 'Remaining walk' : 'Mapped walk'}</dt><dd>${timeText(walkingTime(chosen.route))}</dd></div>
+          ${chosen.kind === 'wait' ? `<div><dt>Waiting</dt><dd>${timeText(chosen.waitingSeconds)}</dd></div>` : ''}
+          <div><dt>${fromLanding ? 'Remaining walk' : 'Mapped walk'}</dt><dd>${timeText(chosen.kind === 'wait' ? chosen.walkingSeconds : walkingTime(chosen.route))}</dd></div>
           <div><dt>${fromLanding ? 'Remaining lifts' : 'Mapped lifts'}</dt><dd title="${html(chosen.requiredLifts.map(liftText).join(' · '))}">${html(optionLifts(chosen))}</dd></div>
           ${chosen.route.rides ? `<div><dt>Train transfers</dt><dd>${Math.max(0, chosen.route.rides - 1)}</dd></div>` : ''}
         </dl>
@@ -719,9 +885,10 @@ function showOptions() {
       ${status ? `<p role="status">${status}</p>` : ''}
     </aside>
     <section class="recovery-detail" aria-label="Selected route and directions">
-      ${chosen.conditional ? `<p class="route-scope">The mapped route ${chosen.kind === 'entrance'
+      ${chosen.conditional ? `<p class="route-scope">${chosen.leave ? `Go back out by ${html(pointName(chosen.leave.end))} (${timeText(chosen.leave.seconds)} mapped), then re-enter here. `
+        : ''}The mapped route ${chosen.kind === 'entrance'
         ? 'starts at the alternate entrance' : 'ends at the alternate exit'}. Confirm the outdoor connection and allow extra time.</p>` : ''}
-      ${chosen.route.rides ? `<div id="rail-slot"></div><div class="analysis-subhead"><h3>Scheduled journey</h3><span>${html(railResult.date)}</span></div>
+      ${chosen.kind === 'wait' ? waitDetail(chosen) : chosen.route.rides ? `<div id="rail-slot"></div><div class="analysis-subhead"><h3>Scheduled journey</h3><span>${html(railResult.date)}</span></div>
         <dl class="analysis-stats rail-stats"><div><dt>Station pathways</dt><dd>${timeText(chosen.walkingSeconds)}</dd></div><div><dt>Waiting</dt><dd>${timeText(chosen.waitingSeconds)}</dd></div><div><dt>On trains</dt><dd>${timeText(chosen.ridingSeconds)}</dd></div></dl>
         <ol class="rail-leg-list">${chosen.route.edges.map(edge => `<li><b>${html(edge.type === 'ride' ? `${edge.route} toward ${edge.headsign}` : edge.facility ? liftText(edge.facility) : 'Walkway')}</b>
         <small>${html(edge.type === 'ride' ? edge.fromPoint.stationName : edge.fromPoint.name)} →
@@ -860,7 +1027,7 @@ function showRail() {
     const title = rides.length === 2 && rides[0].fromPoint.station === rides.at(-1).toPoint.station
       ? 'Change direction and return' : 'Scheduled rail detour';
     panel.innerHTML = `<header class="rail-head">
-      <div><h3>${title}</h3><p>${html(railResult.date)} · Depart ${serviceClock(path.departure)} ET</p></div>
+      <div><h3>${title}</h3><p>${html(path.date || railResult.date)} · Depart ${serviceClock(path.departure)} ET</p></div>
       <button id="trace-rail" class="button subtle" type="button" ${reducedReplay.matches ? 'hidden' : ''}>Trace journey</button>
       </header>${railDiagram(path, pointName)}
       <p>${option.followsAdvisory ? 'Matches the published MBTA direction. ' : ''}Archived timetable · live delays excluded</p>`;
@@ -880,7 +1047,7 @@ function showFailure(available = result?.fastest?.attempts || [], selection = ac
 function railPreview() { return view === 'options' && Boolean(selectedRecovery()?.route.rides); }
 
 function previewRoute() {
-  if (view === 'options') return selectedRecovery()?.route;
+  if (view === 'options') return stationLegs(selectedRecovery());
   if (view === 'frontier') return result?.frontier[riskIndex];
   if (view === 'evidence' && evidenceSource !== 'planned') {
     const { route } = evidenceRoute();
@@ -933,8 +1100,9 @@ function impactLift() {
 
 function hasPreview() {
   if (!result || railPreview()) return false;
-  if (view === 'options' || view === 'frontier') return Boolean(previewRoute());
-  return result.dependencies.length > 0 || Boolean(result.fastest || result.baseline);
+  if (view === 'options' || view === 'frontier') return Boolean(previewRoute()) && modelAvailable(station, [previewRoute()]);
+  return (result.dependencies.length > 0 || Boolean(result.fastest || result.baseline))
+    && modelAvailable(station, [result.fastest, result.recommended, result.baseline]);
 }
 
 function showStationDiagram() {
@@ -950,37 +1118,40 @@ function showStationDiagram() {
     if (replayPhase === 'approach' || replayPhase === 'outage') {
       const index = result.fastest.edges.findIndex(edge => edge.id === activeFailure.edge);
       route = { edges: result.fastest.edges.slice(0, index), seconds: activeFailure.prefix };
-      title = replayPhase === 'outage' ? 'Elevator unavailable' : 'Approach to the elevator';
+      title = replayTitle(replayPhase);
       status = replayPhase === 'outage' ? liftText(activeFailure.facility) : '';
-    } else if (replayPhase === 'backup' || replayPhase === 'complete' && result.recommended) {
-      route = result.recommended;
-      title = route ? 'Backup from the start' : 'No backup within this time budget';
+    } else if (replayPhase === 'backup' || replayPhase === 'complete' && (backupRoute(result, activeFailure) || replayAlternate())) {
+      route = backupRoute(result, activeFailure) || replayAlternate()?.route;
+      if (!backupRoute(result, activeFailure) && route) origin = replayAlternate().from;
+      title = replayTitle('backup');
     } else if (replayPhase === 'detour' || replayPhase === 'complete') {
-      route = activeFailure.recovery;
+      route = activeFailure.recovery || replayAlternate()?.leave;
       origin = activeFailure.before;
-      title = route ? 'Detour from the failed landing' : 'No mapped route from the failed landing';
+      title = replayTitle('detour');
     }
   }
   if (!route && !replayPhase) {
     const available = recoveryOptions()[0];
     if (available && !available.route.rides) {
-      route = available.route;
+      route = stationLegs(available);
       origin = available.from;
       title = optionTitle(available);
-      status = available.conditional ? 'Street connection time unknown' : '';
+      status = available.conditional ? 'Street connection time unknown'
+        : available.kind === 'wait' ? `Wait ${timeText(available.waitingSeconds)} at the platform first` : '';
     } else if (available?.route.rides) {
       title = 'Scheduled rail recovery available';
       status = timeText(available.route.seconds) + ' to a mapped exit';
     }
   }
-  panel.innerHTML = stationRouteDiagram({ title, route, origin, status, pointName, liftText });
+  const note = !modelFallback && liftFree() ? 'No elevator on this route · the 3D view shows elevator journeys' : undefined;
+  panel.innerHTML = stationRouteDiagram({ title, route, origin, status, pointName, liftText, note });
 }
 
 function showChart() {
   const onStation = view === 'compare';
   const canPreview = !onStation && hasPreview();
   const preview = canPreview && previews.has(view);
-  const diagram = onStation && sceneMode === 'model' && modelFallback;
+  const diagram = onStation && sceneMode === 'model' && (modelFallback || liftFree());
   const useModel = preview || onStation && sceneMode === 'model' && !diagram;
   $('compare-view').dataset.presentation = diagram ? 'diagram' : useModel ? 'model' : 'time';
   const modelButton = document.querySelector('[data-scene="model"]');
@@ -1026,12 +1197,22 @@ function showChart() {
   }
   if (!onStation) return;
   const series = [];
-  if (result.fastest) series.push(['fast', activeFailure ? 'Original / detour' : 'Fastest']);
-  if (result.recommended) series.push(['plan', 'Backup']);
+  if (sharedRoute(result, activeFailure)) series.push(['plan', sharedLabel()]);
+  else {
+    if (result.fastest) series.push(['fast', activeFailure ? 'Original / detour' : 'Fastest']);
+    if (backupRoute(result, activeFailure)) series.push(['plan', 'Backup']);
+    else if (replayAlternate()) series.push(['plan', replayAlternate().kind === 'exit' ? 'Other exit' : 'Other entrance']);
+  }
   if (result.baseline) series.push(['fast', 'Before closures']);
   if (activeFailure) series.push(['lift', 'Outage']);
   $('legend').innerHTML = series.map(([className, text]) => `<span class="legend-item ${className}"><i></i>${text}</span>`).join('') +
-    `<span class="legend-footer">${useModel ? 'GTFS · schematic' : 'Modeled times'}</span>`;
+    `<span class="legend-footer">${useModel ? modelNote() : 'Modeled times'}</span>`;
+}
+
+// What the 3D view is built from, shown under it.
+function modelNote() {
+  return stationScene?.topology ? 'GTFS maps no positions here: layout from GTFS levels and pathway lengths · scenery: schematic'
+    : 'Levels and routes: GTFS · scenery: schematic';
 }
 
 function selectScene(mode) {
@@ -1048,6 +1229,11 @@ function selectScene(mode) {
   showChart();
 }
 
+// One label for a fastest route that is also the recommended one.
+function sharedLabel() {
+  return result.fastest.edges.some(edge => edge.facility) ? 'Fastest · recommended' : 'Step-free route · no elevators';
+}
+
 function showElapsed() {
   if (!station || view !== 'compare' || sceneMode !== 'time') return;
   const hasRoute = !!(result?.fastest || result?.baseline);
@@ -1059,8 +1245,11 @@ function showElapsed() {
   $('chart-pins').innerHTML = pins.map(({ x, y, edge }) =>
     `<button class="chart-pin" style="left:${x}px;top:${y}px" data-failure="${html(edge.id)}" title="Test ${html(liftText(edge.facility))}" aria-label="Test ${html(liftText(edge.facility))}"></button>`).join('');
   const series = [];
-  if (result?.fastest) series.push(['fast', activeFailure ? 'Original route / detour' : 'Fastest route']);
-  if (result?.recommended) series.push(['plan', 'Recommended backup']);
+  if (sharedRoute(result, activeFailure)) series.push(['plan', sharedLabel()]);
+  else {
+    if (result?.fastest) series.push(['fast', activeFailure ? 'Original route / detour' : 'Fastest route']);
+    if (backupRoute(result, activeFailure)) series.push(['plan', 'Recommended backup']);
+  }
   if (result?.baseline) series.push(['fast', 'Before closures']);
   if (activeFailure) series.push(['lift', 'Failed elevator']);
   if (pins.length) series.push(['lift', 'Test an elevator']);
@@ -1088,10 +1277,10 @@ async function renderStationModel(preserve = true) {
     const from = view === 'options' ? selectedRecovery()?.from || origin :
       view === 'evidence' && route ? evidenceRoute().from : origin;
     const shown = stationScene.update(station, result, origin, onStation ? activeFailure : null, {
-      focus, exploded, focusedFloor: onStation ? focusedFloor : '', compact: !onStation,
-      preview: route ? { route, from, type: 'plan' } : null, camera: cameraStates.get(view),
+      focus, exploded, focusedFloor: onStation ? focusedFloor : '', compact: !onStation, to: getSelection().to,
+      preview: route ? { route, from, type: 'plan' } : null, camera: cameraStates.get(view)?.journey === journeyKey() ? cameraStates.get(view) : undefined,
       highlightedLeg: view === 'options' ? directionEdge : dependencyEdges.get(view),
-      closed: result.recovery.closed,
+      closed: result.recovery.closed, alternate: onStation ? replayAlternate() : null,
       onLift: id => {
         if (onStation) inspectedLift = id === inspectedLift ? '' : id;
         else if (view === 'impact') impactLiftId = id;
@@ -1102,6 +1291,9 @@ async function renderStationModel(preserve = true) {
       }
     });
     renderedScene = shown ? view : '';
+    renderedJourney = journeyKey();
+    const note = $('legend').querySelector('.legend-footer');
+    if (note && shown) note.textContent = modelNote();
     const floor = $('floor-focus');
     const floors = stationScene.floors || [];
     if (onStation) {
@@ -1142,6 +1334,13 @@ async function renderStationModel(preserve = true) {
   }
 }
 
+// The 3D view is for journeys that ride an elevator. A route without one
+// (level walks, ramps) is shown as the ordered route diagram instead.
+function liftFree() {
+  if (!result?.fastest || activeFailure || result.baseline || closed.size) return false;
+  return ![result.fastest, result.recommended].filter(Boolean).some(route => route.edges.some(edge => edge.facility));
+}
+
 function showMissingModel() {
   renderedScene = '';
   if (view === 'compare') {
@@ -1178,7 +1377,9 @@ function queryTrace(queries) {
     <ol class="query-list">${queries.map(row => `<li><details>
       <summary><b>${html(queryName(row.cypher))}</b><span>${row.calls > 1 ? `${row.calls} calls · ` : ''}${row.rows} ${row.rows === 1 ? 'row' : 'rows'} · ${row.ms.toFixed(2)} ms</span></summary>
       <pre>${html(row.cypher)}</pre>
-      <code>${html(JSON.stringify(row.params))}</code>
+      <table class="query-runs"><thead><tr><th>Used for</th><th>Parameters</th><th>Rows</th><th>ms</th></tr></thead>
+        <tbody>${row.runs.map(run => `<tr><td>${html(run.step)}</td><td><code>${html(JSON.stringify(run.params))}</code></td>
+          <td>${run.rows}</td><td>${run.ms.toFixed(2)}${run.cached ? '<small>cached plan</small>' : ''}</td></tr>`).join('')}</tbody></table>
     </details></li>`).join('')}</ol>
   </section>`;
 }
@@ -1274,8 +1475,12 @@ function showImpact() {
   const attempt = result.fastest?.attempts.find(item => item.facility === focus?.id);
   panel.innerHTML = `<div class="impact-workspace">
     <section class="lift-ranking" aria-label="Elevators ranked by affected connections">
-      <h2>Elevators</h2>
-      ${ranked.length ? `<div class="lift-ranking-list">${ranked.map(row => `<button type="button" data-impact-lift="${html(row.id)}" aria-pressed="${row.id === focus?.id}">
+      <div class="lift-ranking-head"><h2>Elevators</h2>
+        <div class="matrix-directions" role="group" aria-label="Ranking scope">
+          <button type="button" data-lift-scope="station" aria-pressed="${impactScope === 'station'}">Station</button>
+          <button type="button" data-lift-scope="network" aria-pressed="${impactScope === 'network'}">Network</button>
+        </div></div>
+      ${impactScope === 'network' ? networkList(focus) : ranked.length ? `<div class="lift-ranking-list">${ranked.map(row => `<button type="button" data-impact-lift="${html(row.id)}" aria-pressed="${row.id === focus?.id}">
         <span>${html(liftText(row.id))}</span><b>${row.impact.count}</b><small>${row.closed ? 'Closed' : 'Available'}</small></button>`).join('')}</div>` :
         '<p>No mapped elevators at this station.</p>'}
     </section>
@@ -1302,6 +1507,17 @@ function showImpact() {
   </div>`;
   const matrix = panel.querySelector('.connectivity-scroll');
   if (matrix && matrixOffset) matrix.scrollLeft = matrixOffset;
+}
+
+function networkList(focus) {
+  if (!networkRanking) return '<p role="status">Ranking every mapped elevator…</p>';
+  const rows = networkRanking.lifts.filter(row => row.cut > 0);
+  const stranding = networkRanking.lifts.filter(row => row.isolated.length).length;
+  return `<p class="network-note">${stranding} of ${networkRanking.lifts.length} elevators alone strand a platform</p>
+    <div class="lift-ranking-list">${rows.map(row => `<button type="button" data-network-lift="${html(row.station)}|${html(row.lift)}"
+      aria-pressed="${row.station === station?.id && row.lift === focus?.id}">
+      <span>#${html(row.lift)} · ${html(row.stationName)}</span><b>${row.cut}</b>
+      <small>${row.isolated.length ? `Strands ${row.isolated.length} ${row.isolated.length === 1 ? 'platform' : 'platforms'}` : 'Every platform keeps access'}</small></button>`).join('')}</div>`;
 }
 
 function updateMatrixOverflow() {
@@ -1397,24 +1613,39 @@ async function setFailure(edge) {
   if ((activeFailure?.edge || '') !== edge) await refreshPlan(edge);
 }
 
-const replayChapters = [
+const allChapters = [
   { phase: 'approach', label: 'Original route', duration: 2850 },
   { phase: 'outage', label: 'Elevator blocked', duration: 2300 },
   { phase: 'detour', label: 'Reroute', duration: 3600 },
   { phase: 'backup', label: 'Backup route', duration: 3250 }
 ];
+// Only chapters with something to show: no approach when the failed elevator
+// is the first step, no reroute without a detour or way back out, no backup
+// without a backup route or another doorway.
+function replayChapters() {
+  if (!activeFailure) return allChapters;
+  const alternate = replayAlternate();
+  const shown = { approach: activeFailure.prefix > 0, outage: true,
+    detour: Boolean(activeFailure.recovery || alternate?.leave), backup: Boolean(backupRoute(result, activeFailure) || alternate) };
+  return allChapters.filter(chapter => shown[chapter.phase]);
+}
 const reducedReplay = matchMedia('(prefers-reduced-motion: reduce)');
 const compactWorkspace = matchMedia('(max-width: 900px)');
 compactWorkspace.addEventListener('change', showReplayControls);
-$('replay-steps').innerHTML = replayChapters.map(({ phase, label }, index) =>
-  `<button type="button" data-replay-step="${phase}"><span>${index + 1}</span> ${label}</button>`).join('');
+function renderReplaySteps() {
+  const markup = replayChapters().map(({ phase, label }, index) =>
+    `<button type="button" data-replay-step="${phase}"><span>${index + 1}</span> ${label}</button>`).join('');
+  if ($('replay-steps').innerHTML !== markup) $('replay-steps').innerHTML = markup;
+}
+renderReplaySteps();
 
 function showReplayControls() {
   const panel = $('replay-board');
   const mapReplay = $('scene-dialog').open || compactWorkspace.matches;
   const replayDock = $(mapReplay ? 'replay-host' : 'replay-dock');
   if (panel.parentElement !== replayDock) replayDock.append(panel);
-  const visible = Boolean(activeFailure && result && view === 'compare');
+  // A replay with only the outage chapter shows nothing the summary does not.
+  const visible = Boolean(activeFailure && result && view === 'compare' && replayChapters().length > 1);
   panel.hidden = !visible;
   const mapControl = $('scene-replay');
   mapControl.hidden = !mapReplay || view !== 'compare' || !activeFailure;
@@ -1423,48 +1654,80 @@ function showReplayControls() {
   mapControl.textContent = replayState === 'playing' ? 'Pause' : replayState === 'paused' ? reducedReplay.matches ? 'Next' : 'Resume' : 'Replay';
   mapControl.setAttribute('aria-label', action);
   mapControl.title = action;
-  if (!visible) return;
+  if (!visible) {
+    $('scene-story').hidden = true;
+    return;
+  }
 
   const failure = activeFailure;
   const lift = /^\d+$/.test(failure.facility) ? `elevator #${failure.facility}` : 'the elevator';
-  const recommendation = result.recommended;
+  const recommendation = backupRoute(result, failure);
   const sameLift = recommendation?.attempts.find(item => item.facility === failure.facility);
-  const backup = sameLift ? sameLift.seconds : recommendation?.seconds;
-  const earlier = result.fastest.edges.slice(0, result.fastest.edges.findIndex(edge => edge.id === failure.edge));
-  const backtracks = failure.recovery?.edges.some(edge => earlier.some(previous => previous.from === edge.to && previous.to === edge.from));
+  const alternate = replayAlternate();
+  const backup = sameLift ? sameLift.seconds : recommendation?.seconds ?? alternate?.route.seconds;
+  const doorway = alternate && pointName(alternate.kind === 'exit' ? alternate.route.end : alternate.from);
   let chapter;
   switch (replayPhase) {
     case '':
       chapter = ['Outage replay', 'Play the full route or select a chapter.', ''];
       break;
     case 'approach':
-      chapter = [`Original route approaches ${lift}`, 'Follow the original route to the elevator landing.', `${timeText(failure.prefix)} to the lift`];
+      chapter = [replayTitle('approach'), 'Follow the original route to the elevator landing.', `${timeText(failure.prefix)} to the lift`];
       break;
     case 'outage':
-      chapter = ['Elevator unavailable', `The rider reaches ${lift} and finds it closed. The original path stops here.`, `${timeText(failure.prefix)} elapsed`];
+      chapter = [replayTitle('outage'), `The rider reaches ${lift} and finds it closed. The original path stops here.`, `${timeText(failure.prefix)} elapsed`];
       break;
     case 'detour':
-      chapter = [backtracks ? 'Turn back and reroute' : 'Recover from the landing', failure.recovery
+      chapter = !failure.recovery && alternate?.leave ? [replayTitle('detour'),
+        `No step-free route continues from this landing. Amber leads back out by ${pointName(alternate.leave.end)}.`,
+        `${timeText(alternate.leave.seconds)} back to the street`] : [replayTitle('detour'), failure.recovery
         ? 'Follow the amber detour from the failed landing.'
-        : 'There is no mapped step-free route from this landing.', failure.recovery ? `${timeText(failure.seconds)} total` : 'No path'];
+        : `There is no mapped step-free route from this landing.${alternate ? ' The rider has to go back out to the street.' : ''}`,
+        failure.recovery ? `${timeText(failure.seconds)} total` : 'No path inside the station'];
       break;
     case 'backup':
-      chapter = ['Backup from the start', recommendation
+      chapter = alternate ? [replayTitle('backup'),
+        `Green ${alternate.kind === 'exit' ? `leads to ${doorway}` : `starts at ${doorway}`} and avoids ${lift}. The street walk between doorways is not mapped.`,
+        `${timeText(alternate.route.seconds)} mapped`] : [replayTitle('backup'), recommendation
         ? sameLift ? `The backup also reaches ${lift} and ${sameLift.recovery ? 'uses its own detour' : 'loses its step-free connection'}.`
+          : recommendation.known ? `Planned with the outage known: green leaves from the same origin and never needs ${lift}.`
           : `The green route leaves from the same origin and avoids ${lift}.`
-        : 'The current time budget has no recommended backup.', backup == null ? 'No path' : `${timeText(backup)} total`];
+        : 'GTFS maps no step-free route from this origin that avoids the failed elevator.', backup == null ? 'No backup route' : `${timeText(backup)} total`];
       break;
     default: {
       const original = failure.recovery ? 'Amber shows the original approach and recovery.' : 'Amber ends at the failed elevator.';
-      chapter = ['Replay complete', `${original}${backup == null ? '' : ' Green shows the backup from departure.'}`,
-        `${timeText(failure.seconds)} vs ${timeText(backup)}`];
+      chapter = ['Replay complete', `${original}${backup == null ? '' : alternate ? ` Green shows the route via ${doorway}.` : ' Green shows the backup from departure.'}`,
+        failure.seconds == null && alternate ? `${doorway} · ${timeText(backup)}` : backup == null ? failure.seconds == null ? 'No step-free backup' : `${timeText(failure.seconds)} · no backup` : `${timeText(failure.seconds)} vs ${timeText(backup)}`];
     }
   }
   for (const [index, id] of ['replay-title', 'replay-caption', 'replay-fact'].entries()) $(id).textContent = chapter[index];
-  const current = replayChapters.findIndex(({ phase }) => phase === replayPhase);
+  renderReplaySteps();
+  const current = replayChapters().findIndex(({ phase }) => phase === replayPhase);
   panel.dataset.phase = replayPhase;
   $('replay-fact').hidden = !chapter[2];
   $('restart-replay').hidden = !replayPhase;
+  // Eyes stay on the model during a replay, so the chapter and, at the end,
+  // the result are written into the scene as well as the side panel.
+  const story = $('scene-story');
+  const chapters = replayChapters();
+  const saved = failure.seconds != null && backup != null ? failure.seconds - backup : null;
+  const ending = replayPhase === 'complete';
+  const arrived = ending && !story.classList.contains('result');
+  story.hidden = !replayPhase;
+  story.classList.toggle('result', ending);
+  story.classList.toggle('negative', ending && backup == null);
+  story.innerHTML = ending
+    ? saved > 0 ? `<strong>${timeText(saved)} saved</strong><span>Detour ${timeText(failure.seconds)} · backup ${timeText(backup)}</span>`
+      : backup == null ? `<strong>No step-free backup</strong><span>${failure.seconds == null
+        ? `GTFS maps no way around ${lift}` : `Detour ${timeText(failure.seconds)} · no route avoids ${lift}`}</span>`
+      : `<strong>${html(chapter[2])}</strong><span>${failure.seconds == null ? `No step-free detour from ${lift}` : 'Detour vs backup'}</span>`
+    : `<b>${current + 1}/${chapters.length}</b> ${html(chapter[0])}${chapter[2] ? ` <span>· ${html(chapter[2])}</span>` : ''}`;
+  if (arrived) {
+    const summary = $('summary');
+    summary.classList.remove('result-arrived');
+    void summary.offsetWidth;
+    summary.classList.add('result-arrived');
+  }
   for (const [index, button] of Array.from($('replay-steps').children).entries()) {
     if (index === current) button.setAttribute('aria-current', 'step');
     else button.removeAttribute('aria-current');
@@ -1476,7 +1739,7 @@ function updateReplayScene(preview = false) {
   let remaining = replayElapsed;
   let phase = 'complete';
   let fraction = 1;
-  for (const { phase: name, duration } of replayChapters) {
+  for (const { phase: name, duration } of replayChapters()) {
     if (remaining < duration) { phase = name; fraction = remaining / duration; break; }
     remaining -= duration;
   }
@@ -1518,7 +1781,8 @@ function playReplay(restart = false) {
   if (view !== 'compare') return;
   if (restart || replayState !== 'paused') stopReplay();
   if (reducedReplay.matches) {
-    const next = replayChapters[replayChapters.findIndex(chapter => chapter.phase === replayPhase) + 1];
+    const chapters = replayChapters();
+    const next = chapters[chapters.findIndex(chapter => chapter.phase === replayPhase) + 1];
     if (next) showReplayStep(next.phase);
     else {
       replayElapsed = Infinity;
@@ -1536,11 +1800,12 @@ function playReplay(restart = false) {
 
 function showReplayStep(phase) {
   if (!activeFailure || view !== 'compare') return;
-  const index = replayChapters.findIndex(chapter => chapter.phase === phase);
+  const chapters = replayChapters();
+  const index = chapters.findIndex(chapter => chapter.phase === phase);
   if (index < 0) return;
   cancelAnimationFrame(replayFrame);
   replayState = 'paused';
-  replayElapsed = replayChapters.slice(0, index).reduce((total, chapter) => total + chapter.duration, 0);
+  replayElapsed = chapters.slice(0, index).reduce((total, chapter) => total + chapter.duration, 0);
   updateReplayScene(true);
   showSummary();
   showReplayControls();
@@ -1657,14 +1922,14 @@ function showHits(hits, query = '', preserveSelection = false) {
   const selection = preserveSelection && $('find-results').querySelector('[aria-selected="true"]')?.dataset.location;
   const groups = new Map();
   for (const hit of hits) {
-    const name = !hit.point ? query ? 'Stations' : 'Suggested stations' :
+    const name = !hit.point ? hit.group || 'Stations' :
       hit.kind === 'Entrance' ? 'Entrances' : 'Platforms';
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(hit);
   }
   const ordered = [];
   $('find-results').innerHTML = [...groups].sort(([a], [b]) => {
-    const order = ['Suggested stations', 'Stations', 'Entrances', 'Platforms'];
+    const order = ['Suggested stations', 'All stations', 'Stations', 'Entrances', 'Platforms'];
     return order.indexOf(a) - order.indexOf(b);
   }).map(([name, matches]) => `
     <section class="find-group" role="group" aria-label="${name}"><h3>${name}</h3>
@@ -1673,10 +1938,10 @@ function showHits(hits, query = '', preserveSelection = false) {
       const i = ordered.push(hit) - 1;
       return `<button type="button" class="find-hit" id="find-hit-${i}" role="option" tabindex="-1" data-hit="${i}" data-location="${html(`${hit.station}:${hit.point}`)}">
         <span><b>${highlightMatch(hit.title, query)}</b>${hit.point ? `<small>${highlightMatch(label, query)}</small>` : ''}</span>
-        <span class="find-action">${hit.point ? 'Start here' : 'Open station'} ${icon('arrow')}</span></button>`;
+        <span class="find-action">${hit.point ? 'Start here' : hit.station === station?.id ? 'Current station' : 'Open station'} ${icon('arrow')}</span></button>`;
     }).join('')}</section>`).join('') || '<p class="empty">No match. Try a station name or a nearby street.</p>';
   $('find-results').scrollTop = 0;
-  $('find-status').textContent = query ? `${ordered.length} ${ordered.length === 1 ? 'match' : 'matches'}` : 'Choose a station or search above';
+  $('find-status').textContent = query ? `${ordered.length} ${ordered.length === 1 ? 'match' : 'matches'}` : `${stations.length} stations · or search above`;
   const selected = selection && ordered.findIndex(hit => `${hit.station}:${hit.point}` === selection);
   pickHit(Number.isInteger(selected) && selected >= 0 ? selected : query ? 0 : -1, Boolean(selection));
   $('find-results').onclick = event => {
@@ -1693,17 +1958,25 @@ function showHits(hits, query = '', preserveSelection = false) {
       }
       return;
     }
-    selectedCase = -1;
-    selectStation(hit.station, { from: hit.point, followSnapshot: Boolean(statusSnapshot) }).catch(reportError);
+    const last = hit.point ? '' : lastStationKey.get(hit.station) || '';
+    selectedCase = last.startsWith('case:') ? Number(last.slice(5)) : -1;
+    if (selectedCase >= 0) selectStation(hit.station, { ...exampleRoutes[selectedCase], ...defaultRouting }, last).catch(reportError);
+    else selectStation(hit.station, { from: hit.point, followSnapshot: Boolean(statusSnapshot) }).catch(reportError);
   };
 }
 
 function stationHits(query = '') {
   const term = query.toLowerCase();
-  const matches = query ? stations.filter(item => item.name.toLowerCase().includes(term))
-    : [stations.find(item => item.id === station?.id), ...stations].filter(Boolean);
-  return [...new Map(matches.map(item => [item.id, item])).values()].slice(0, 7)
-    .map(item => ({ station: item.id, point: '', title: item.name }));
+  // Without a query: the current station, recently opened stations, then the
+  // major hubs, so a station never drops out of the list just because another
+  // one was opened.
+  // Every station then follows A-Z, so the whole list can be browsed.
+  const hit = group => item => ({ station: item.id, point: '', title: item.name, group });
+  if (query) return stations.filter(item => item.name.toLowerCase().includes(term)).slice(0, 7).map(hit());
+  const suggested = [...new Set([station?.id, ...recentStations, ...HUB_STATIONS])]
+    .map(id => stations.find(item => item.id === id)).filter(Boolean).slice(0, 7);
+  const rest = stations.filter(item => !suggested.includes(item)).sort((a, b) => a.name.localeCompare(b.name));
+  return [...suggested.map(hit('Suggested stations')), ...rest.map(hit('All stations'))];
 }
 function openSearch() {
   if (!stations.length || $('find-dialog').open) return;
@@ -1745,7 +2018,7 @@ $('find-input').oninput = async ({ target }) => {
     if (version !== searchVersion || !$('find-dialog').open) return;
     const key = hit => `${hit.station}:${hit.point}`;
     const merged = [...new Map([...immediate, ...hits].map(hit => [key(hit), hit])).values()];
-    const matches = merged.filter(hit => matchesLocation(hit, value));
+    const matches = merged.filter(hit => matchesLocation(hit, value) && stations.some(item => item.id === hit.station));
     showHits(matches, value, true);
   } catch (error) {
     if (version === searchVersion && $('find-dialog').open) $('find-status').textContent = 'Search could not finish. Try again.';
@@ -2016,6 +2289,11 @@ document.addEventListener('click', async event => {
   if (!action) return;
   if (action.dataset.view) showView(action.dataset.view);
   if (action.hasAttribute('data-edit-journey')) $('open-journey').click();
+  if (action.dataset.startAt && !settingsDraft && $('workspace').getAttribute('aria-busy') !== 'true') {
+    $('route-from').value = action.dataset.startAt;
+    await refreshPlan();
+    return;
+  }
   if (action.hasAttribute('data-apply-risk') && $('workspace').getAttribute('aria-busy') !== 'true') {
     const route = result?.frontier[riskIndex];
     if (!route) return;
@@ -2052,6 +2330,32 @@ document.addEventListener('click', async event => {
     if (version !== planVersion || activeFailure?.edge !== action.dataset.selectReplay) return;
     playReplay(true);
     $('summary').querySelector('[data-replay]')?.focus({ preventScroll: true });
+  }
+  if (action.dataset.liftScope) {
+    if (impactScope === action.dataset.liftScope) return;
+    impactScope = action.dataset.liftScope;
+    renderAnalysis();
+    if (impactScope === 'network' && !networkRanking) {
+      try {
+        networkRanking = await workerCall('network');
+      } catch (error) {
+        impactScope = 'station';
+        reportError(error);
+      }
+      renderAnalysis();
+    }
+    $('impact-view').querySelector(`[data-lift-scope="${impactScope}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  if (action.dataset.networkLift && $('workspace').getAttribute('aria-busy') !== 'true') {
+    const [stationId, lift] = action.dataset.networkLift.split('|');
+    if (stationId !== station?.id) await selectStation(stationId, { impactLiftId: lift });
+    if (station?.id !== stationId) return;
+    impactLiftId = lift;
+    dependencyEdges.delete(view);
+    renderAnalysis();
+    $('impact-view').querySelector(`[data-network-lift="${CSS.escape(action.dataset.networkLift)}"]`)?.focus({ preventScroll: true });
+    return;
   }
   const { option, risk, step, impactLift, dependencyLeg, matrixDirection: direction } = action.dataset;
   if (option !== undefined) {

@@ -172,7 +172,7 @@ button.relation-node[aria-pressed="true"] { border-color: #057159; background: v
 .find-hit .find-action .ico { width: 14px; height: 14px }
 .find-hit:hover, .find-hit[aria-selected="true"] { background: #e9f5ef }
 .replay-chapter { min-height: 91px; margin: 9px 0 0; align-content: start }
-.replay-chapter-footer { display: flex; justify-content: space-between; align-items: center; gap: 6px }
+.replay-chapter-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 6px }
 #restart-replay { margin-inline-start: auto; color: #0a705f; white-space: nowrap }
 .rail-head > button { min-width: 104px }
 #find-dialog .search-input { color: #21383d }
@@ -204,4 +204,11 @@ button.relation-node[aria-pressed="true"] { border-color: #057159; background: v
 .query-list summary b { font-weight: 760 }
 .query-list summary span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap }
 .query-list pre { margin: 0 10px 6px; padding: 10px 12px; background: #f5f8f7; border-radius: 5px; color: #17322b; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
-.query-list code { display: block; margin: 0 10px 10px; color: var(--muted); font: 12px ui-monospace, Consolas, monospace; overflow-wrap: anywhere }
+.query-runs { width: calc(100% - 20px); margin: 0 10px 10px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums }
+.query-runs th { text-align: left; color: var(--muted); font-weight: 650; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line) }
+.query-runs td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+.query-runs td:first-child { width: 28%; font-weight: 600 }
+.query-runs td:nth-child(n+3) { width: 64px; white-space: nowrap }
+.query-runs td small { display: block; color: var(--muted) }
+.query-runs code { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap }
+.rail-leg-list li.wait-leg b { color: #8a5a00 }

@@ -63,3 +63,41 @@ python scripts/extract-timetable.py 20261106.zip archive-check
 node scripts/store.mjs archive-check/mbta.rl archive-check
 node scripts/recovery-benchmark.mjs archive-check/mbta.rl archive-check archive-check/results.json
 ```
+
+## Agreement with MBTA's per-elevator guidance
+
+MBTA's GTFS `facilities_properties.txt` gives 196 of the 199 mapped elevators an `alternate-service-text`, the agency's own instruction for when that elevator is out. In the bundled feed, 152 of these texts name another elevator in the same station. Forty-two name no elevator, for example "see station personnel", and two name only elevators at other stations. For each of the 152, `npm run bench:guidance -- 20261120.zip` closes that elevator in the Relate graph and recomputes every directed entrance/platform trip whose fastest route used it, 1,514 trips in all. Results: [alternate-service-check.json](alternate-service-check.json).
+
+| Modeled recovery with the elevator closed | Trips | Uses an elevator the MBTA text names |
+|---|---:|---:|
+| Route inside the station between the same endpoints | 468 | **460** |
+| Another mapped doorway | 812 | 372 |
+| No step-free route inside the station | 234 | see below |
+
+The eight in-station differences are at Ashmont, where MBTA sends riders along the outdoor busway to the other lobby and the modeled route needs no elevator, and at Park Street #808, where the model uses #804, #812 and #823 instead of the named #979 or #978. Doorway substitution moves the street end of the trip, so it often avoids the elevator the text names.
+
+For the 234 trips with no route inside the station, the check plans a dated journey from Tuesday, December 1 at 10:00 ET with up to two rides, a 90-minute horizon and only that elevator closed. It uses an ordinary weekday because the November 20–22 service had a Red Line diversion. If the exact doorway is unreachable, it allows another mapped doorway. In 108 trips the platform is served only by Commuter Rail or buses, which the rapid-transit timetable does not contain. Of the other 126:
+
+| Dated plan | Trips |
+|---|---:|
+| Found within two rides and 90 minutes | 122 (8 through another doorway) |
+| Exits or boards through an elevator the MBTA text names | **116** |
+| Also rides through a station the text names | 76 |
+
+Where the turnaround differs, the modeled plan turns at another station, for example Park Street rather than Harvard for Central or Kenmore rather than Copley for Arlington. The station match is approximate because the texts also name line terminals as train directions. This compares routes with written guidance. It is not a field test of either.
+
+## Network ranking
+
+`networkImpact` in [`src/recovery.js`](../src/recovery.js) closes each of the 199 mapped elevators on its own and counts the directed entrance/platform connections lost at its station, using the same verified connectivity matrices as **Impact**. **Impact → Network** in the browser and the MCP tool `rank_network_lifts` use it.
+
+| Result | Elevators |
+|---|---:|
+| Leave at least one platform with no step-free entrance or no step-free exit | **67** |
+| Cut at least one connection but leave every platform reachable | 54 |
+| Have a step-free alternative for every connection they carry | 78 |
+
+The largest counts are South Station #6476 (336 of 930 connections), North Station #732 (238 of 552) and Alewife #813 (96 of 240). The ranking is topological: it counts endpoint pairs and carries no rider demand.
+
+## What the pathway data constrains
+
+The bundled feed's `pathways.txt` has 9,431 rows. Step-free routing keeps walkways, elevators and fare gates and excludes the 910 stair and 187 escalator rows. Walking time uses `wheelchair_length` (7,562 rows) at the stated pace, and elevators use `wheelchair_traversal_time` (498 rows). `min_width` is empty in every row, so the model cannot screen pathways by clear width. `max_slope` appears on 152 rows, with a maximum of 0.083, which equals the 1:12 ramp limit. Slope therefore excludes no pathway in this feed.

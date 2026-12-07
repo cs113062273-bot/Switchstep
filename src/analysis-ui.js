@@ -21,7 +21,7 @@ export function directions(route, step, pointName, liftText) {
   </li>`).join('')}</ol>`;
 }
 
-export function stationRouteDiagram({ title, route, origin, status, pointName, liftText }) {
+export function stationRouteDiagram({ title, route, origin, status, pointName, liftText, note = 'Schematic · GTFS has too few coordinates here for 3D' }) {
   const steps = [];
   for (const edge of route?.edges || []) {
     const previous = steps.at(-1);
@@ -42,7 +42,7 @@ export function stationRouteDiagram({ title, route, origin, status, pointName, l
           <b>${html(pointName(edge.to))}</b></div>
         <time>${timeText(edge.seconds)}</time></li>`).join('')}
     </ol>` : ''}
-    <footer><span>Route order · schematic</span><button type="button" class="text-button" data-view="options">View recovery →</button></footer>
+    <footer><span>${note}</span><button type="button" class="text-button" data-view="options">View recovery →</button></footer>
   </div>`;
 }
 

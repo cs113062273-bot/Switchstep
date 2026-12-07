@@ -1,5 +1,19 @@
 export const ANY_EXIT = '@exit';
 
+// True when the recommended route is the fastest route itself (no outage
+// applied), so views draw one line instead of two identical ones.
+export const sharedRoute = (result, failure) => !failure && !!result?.fastest && !!result?.recommended &&
+  result.fastest.edges.length === result.recommended.edges.length &&
+  result.fastest.edges.every((edge, index) => edge.id === result.recommended.edges[index].id);
+
+// The backup to show under an outage: the recommended route, unless it is
+// the fastest route itself, which reaches the same failed elevator and adds
+// nothing the detour does not, or there is none within the budget. Then the backup is the quickest route from the
+// same origin that never needs the failed elevator (planned with the outage
+// known), when GTFS maps one.
+export const backupRoute = (result, failure) => !failure || (result?.recommended && !sharedRoute(result)) ? result?.recommended || null
+  : result?.impacts?.find(item => item.id === failure.facility && !item.closed)?.route || null;
+
 export function endpoints(station) {
   return station.points.filter(point => point.accessible && ['Entrance', 'Platform'].includes(point.kind));
 }
@@ -213,7 +227,8 @@ export function analyze(station, from, to, maxExtra = 60) {
       : shortestPath(forward, lift.id);
     return { id: lift.id, closed: closed.has(lift.id), beforeReachable: !!quickest, afterReachable: !!next,
       afterSeconds: next?.seconds ?? null, delta: quickest && next ? next.seconds - quickest.seconds : null,
-      usedByFastest: !!quickest?.edges.some(edge => edge.facility === lift.id) };
+      usedByFastest: !!quickest?.edges.some(edge => edge.facility === lift.id),
+      route: !closed.has(lift.id) && next ? { ...next, attempts: [], known: true } : null };
   });
   if (!quickest) {
     const baseline = shortestPath(allForward);
@@ -284,6 +299,25 @@ export function recoveryWalks(station, from, to) {
     for (const option of alternateEntrances(station, from, to).filter(option => option.side === 'origin')) {
       options.push({ kind: 'entrance', ...option, from: option.point, to, conditional: true });
     }
+  } else if (!exact && to !== ANY_EXIT && !places.some(point => point.id === from)) {
+    // Stranded at a landing inside the station: walk back out by the nearest
+    // reachable doorway, then re-enter at another one that still reaches the
+    // destination. The street between doorways is not mapped.
+    const leave = exitIds.map(path).filter(Boolean).sort((a, b) => a.seconds - b.seconds)[0];
+    if (leave) {
+      for (const option of alternateEntrances(station, leave.end, to).filter(option => option.side === 'origin')) {
+        options.push({ kind: 'entrance', ...option, from: option.point, to, conditional: true, leave });
+      }
+    }
   }
   return options;
 }
+
+// The 3D model stands on GTFS positions when every elevator on a route has a
+// mapped landing. Otherwise it is laid out from GTFS levels and pathway
+// lengths alone and labelled as a schematic layout (station-scene.js).
+export const mappedModel = (station, routes) => {
+  const located = new Set(station.points.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon)).map(point => point.id));
+  return located.size >= 2 && !routes.some(route => route?.edges.some(edge => edge.facility && !located.has(edge.from) && !located.has(edge.to)));
+};
+export const modelAvailable = (station, routes) => routes.some(route => route?.edges.length);

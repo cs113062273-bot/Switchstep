@@ -18,11 +18,13 @@
     "bench:switching": "node scripts/switching-benchmark.mjs",
     "bench:temporal": "node scripts/temporal-benchmark.mjs",
     "bench:search": "node scripts/search-benchmark.mjs",
+    "bench:guidance": "node scripts/alternate-service-check.mjs",
     "verify:mcp": "node scripts/verify-mcp.mjs",
     "verify:browser": "node scripts/verify-browser.mjs",
     "test": "node --test",
     "bench:verify": "node scripts/verify-graph.mjs",
-    "eval:agent": "node scripts/agent-eval.mjs"
+    "eval:agent": "node scripts/agent-eval.mjs",
+    "eval:benchmark": "node scripts/agent-benchmark.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",

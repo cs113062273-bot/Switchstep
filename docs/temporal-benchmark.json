@@ -24,6 +24,13 @@
   },
   "recheckOnlyArrivals": 6,
   "newArrivalsAlsoReachableWithStationOnly": 6,
+  "product": {
+    "cases": 30,
+    "mismatches": [],
+    "invalidItineraries": 0,
+    "medianMs": 705.1,
+    "maxMs": 762.4
+  },
   "recheckFasterForSharedArrivals": 0,
   "cases": [
     {
@@ -49,7 +56,8 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1046557-817-1795150800-1795161961",
@@ -74,7 +82,8 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1046911-933-1795348141-1795352222",
@@ -99,7 +108,14 @@
         "plans": 4,
         "discoveries": 0
       },
-      "oracle": 4206
+      "oracle": 4206,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 4320,
+          "waiting": 4140
+        }
+      ]
     },
     {
       "entry": "1046911-933-1795348141-1795352222",
@@ -124,7 +140,14 @@
         "plans": 4,
         "discoveries": 0
       },
-      "oracle": 4206
+      "oracle": 4206,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 4320,
+          "waiting": 4140
+        }
+      ]
     },
     {
       "entry": "1046940-964-1795372622-1795378501",
@@ -149,7 +172,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1046940-964-1795372622-1795378501",
@@ -174,7 +198,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1046943-917-1795373522-1795381381",
@@ -199,7 +224,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1046943-917-1795373522-1795381381",
@@ -224,7 +250,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047014-876-1795430701-1795441622",
@@ -249,7 +276,14 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": 1158
+      "oracle": 1158,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1158,
+          "waiting": 502
+        }
+      ]
     },
     {
       "entry": "1047075-867-1795444853-1795447802",
@@ -274,7 +308,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 3071
+      "oracle": 3071,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 3201,
+          "waiting": 3000
+        }
+      ]
     },
     {
       "entry": "1047075-867-1795444853-1795447802",
@@ -299,7 +340,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 3071
+      "oracle": 3071,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 3201,
+          "waiting": 3000
+        }
+      ]
     },
     {
       "entry": "1047077-885-1795446181-1795455241",
@@ -324,7 +372,14 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": 801
+      "oracle": 801,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 801,
+          "waiting": 317
+        }
+      ]
     },
     {
       "entry": "1047201-867-1795477982-1795484642",
@@ -349,7 +404,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047201-867-1795477982-1795484642",
@@ -374,7 +430,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047212-861-1795481642-1795487341",
@@ -399,7 +456,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 1051
+      "oracle": 1051,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1051,
+          "waiting": 233
+        }
+      ]
     },
     {
       "entry": "1047232-876-1795516681-1795532701",
@@ -424,7 +488,14 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": 1038
+      "oracle": 1038,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1038,
+          "waiting": 382
+        }
+      ]
     },
     {
       "entry": "1047385-980-1795557301-1795562342",
@@ -449,7 +520,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 1029
+      "oracle": 1029,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1029,
+          "waiting": 422
+        }
+      ]
     },
     {
       "entry": "1047428-921-1795564321-1795572061",
@@ -474,7 +552,14 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": 1769
+      "oracle": 1769,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1769,
+          "waiting": 840
+        }
+      ]
     },
     {
       "entry": "1047411-876-1795561021-1795607343",
@@ -499,7 +584,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 1218
+      "oracle": 1218,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1218,
+          "waiting": 442
+        }
+      ]
     },
     {
       "entry": "1047674-853-1795687961-1795693021",
@@ -524,7 +616,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 5240
+      "oracle": 5240,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 5293,
+          "waiting": 5160
+        }
+      ]
     },
     {
       "entry": "1047674-853-1795687961-1795693021",
@@ -549,7 +648,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 5240
+      "oracle": 5240,
+      "productOptions": [
+        {
+          "kind": "wait",
+          "seconds": 5293,
+          "waiting": 5160
+        }
+      ]
     },
     {
       "entry": "1047673-853-1795687681-1795693081",
@@ -574,7 +680,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047673-853-1795687681-1795693081",
@@ -599,7 +706,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047709-858-1795722181-1795725901",
@@ -624,7 +732,14 @@
         "plans": 4,
         "discoveries": 0
       },
-      "oracle": 1644
+      "oracle": 1644,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1644,
+          "waiting": 802
+        }
+      ]
     },
     {
       "entry": "1047812-885-1795795321-1795802102",
@@ -649,7 +764,14 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": 1041
+      "oracle": 1041,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1041,
+          "waiting": 557
+        }
+      ]
     },
     {
       "entry": "1047677-936-1795691941-1795804324",
@@ -674,7 +796,14 @@
         "plans": 3,
         "discoveries": 0
       },
-      "oracle": 2063
+      "oracle": 2063,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 2063,
+          "waiting": 442
+        }
+      ]
     },
     {
       "entry": "1048055-886-1795989361-1795998061",
@@ -699,7 +828,14 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": 1143
+      "oracle": 1143,
+      "productOptions": [
+        {
+          "kind": "rail",
+          "seconds": 1143,
+          "waiting": 596
+        }
+      ]
     },
     {
       "entry": "1048092-867-1796031421-1796038262",
@@ -724,7 +860,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1048092-867-1796031421-1796038262",
@@ -749,7 +886,8 @@
         "plans": 2,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     },
     {
       "entry": "1047601-977-1795637101-1796124785",
@@ -774,7 +912,8 @@
         "plans": 1,
         "discoveries": 0
       },
-      "oracle": null
+      "oracle": null,
+      "productOptions": []
     }
   ]
 }

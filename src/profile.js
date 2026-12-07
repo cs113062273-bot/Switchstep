@@ -1,6 +1,8 @@
 export const timeText = seconds => seconds == null ? 'No path' :
   seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 
+import { backupRoute, sharedRoute } from './routing.js';
+
 const palette = { fast: '#ffbb78', plan: '#78ebc3', recovery: '#ffbb78', blocked: '#ff9088' };
 
 function routePoints(route, start, pointMap, offset = 0) {
@@ -37,8 +39,10 @@ export function drawProfile(canvas, result, station, origin, failure) {
 
   const points = new Map(station.points.map(point => [point.id, point]));
   const series = [];
-  if (result.fastest) series.push({ id: 'fast', points: routePoints(result.fastest, origin, points) });
-  if (result.recommended) series.push({ id: 'plan', points: routePoints(result.recommended, origin, points) });
+  const merged = sharedRoute(result, failure);
+  const backup = backupRoute(result, failure);
+  if (result.fastest && !merged) series.push({ id: 'fast', points: routePoints(result.fastest, origin, points) });
+  if (backup) series.push({ id: 'plan', points: routePoints(backup, origin, points) });
   if (failure?.recovery) series.push({ id: 'recovery', points: routePoints(failure.recovery, failure.before, points, failure.prefix) });
   if (!result.fastest && result.baseline) series.push({ id: 'blocked', points: routePoints(result.baseline, origin, points) });
   if (!series.length) return [];
@@ -78,7 +82,7 @@ export function drawProfile(canvas, result, station, origin, failure) {
 
   const pins = [];
   for (const line of series) {
-    const delta = line.id === 'fast' && result.recommended ? -5 : line.id === 'plan' && result.fastest ? 5 : 0;
+    const delta = merged ? 0 : line.id === 'fast' && backup ? -5 : line.id === 'plan' && result.fastest ? 5 : 0;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = palette[line.id];
@@ -123,7 +127,7 @@ export function drawProfile(canvas, result, station, origin, failure) {
       ctx.fillRect(-4.2, -4.2, 8.4, 8.4);
       ctx.strokeRect(-4.2, -4.2, 8.4, 8.4);
       ctx.restore();
-      if (line.id === 'fast') pins.push({ x: markerX, y: markerY, edge: vertex.edge });
+      if (line.id === 'fast' || merged) pins.push({ x: markerX, y: markerY, edge: vertex.edge });
     }
   }
   if (failure) {
@@ -132,7 +136,7 @@ export function drawProfile(canvas, result, station, origin, failure) {
     ctx.fillStyle = '#fff5e7';
     ctx.lineWidth = 2;
     const origin = series.find(line => line.id === 'fast').points.find(item => item.t === failure.prefix);
-    ctx.arc(x(failure.prefix), y(origin.floor, result.recommended ? -5 : 0), 5.3, 0, Math.PI * 2);
+    ctx.arc(x(failure.prefix), y(origin.floor, backup ? -5 : 0), 5.3, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

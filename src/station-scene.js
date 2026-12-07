@@ -3,15 +3,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { glazedShaft, pointFinish, stationDeck, stationTextures } from './station-materials.js';
 import { replayTrace } from './replay-trace.js';
+import { backupRoute, mappedModel, recoveryWalks, sharedRoute } from './routing.js';
 import { buildGroundStation, buildUpperStation } from './station-architecture.js';
+import { dressDeck, overlapArea, stationTraits } from './station-scenery.js';
 
 const color = {
   fast: 0xf2831c, plan: 0x0fae7b, recovery: 0xf2831c, blocked: 0xec5a45,
   closed: 0xe3443b
 };
 
-function routeSeries(result, origin, failure) {
-  const recommendation = result?.recommended;
+function routeSeries(result, origin, failure, alternate) {
+  const recommendation = backupRoute(result, failure);
   const sameLift = recommendation?.attempts.find(item => item.facility === failure?.facility);
   const backup = sameLift ? {
     ...recommendation,
@@ -21,10 +23,10 @@ function routeSeries(result, origin, failure) {
     end: sameLift.recovery?.end || sameLift.before
   } : recommendation;
   return [
-    result?.fastest && { route: result.fastest, from: origin, type: 'fast' },
-    backup && { route: backup, from: origin, type: 'plan' },
+    result?.fastest && !sharedRoute(result, failure) && { route: result.fastest, from: origin, type: 'fast' },
+    backup ? { route: backup, from: origin, type: 'plan' } : alternate && { route: alternate.route, from: alternate.from, type: 'plan', alternate: alternate.kind },
     !result?.fastest && result?.baseline && { route: result.baseline, from: origin, type: 'blocked' },
-    failure?.recovery && { route: failure.recovery, from: failure.before, type: 'recovery' }
+    failure && (failure.recovery || alternate?.leave) && { route: failure.recovery || alternate.leave, from: failure.before, type: 'recovery' }
   ].filter(Boolean);
 }
 
@@ -44,8 +46,66 @@ function platformInset(items, center, width, depth, floorHeight) {
     width: insetWidth, depth: insetDepth };
 }
 
-function positionMap(station, series, focus, exploded, highlightedLeg, reference) {
-  const mustShow = new Set(series.flatMap(({ route, from }) => [from, ...route.edges.map(edge => edge.to)]));
+// Every view of one journey (the default view and each replay chapter) draws
+// the same decks: the places on the fastest route, its backup, and the
+// detour from each elevator on the fastest route.
+// When a failed landing has neither a detour nor a backup, the replay sends
+// the rider out and in at another doorway: that walk is part of the journey's
+// model too, worked out the same way the planner does (recoveryWalks with the
+// lift closed), so the default view already holds every place the replay uses.
+function journeyContext(station, result, origin, to) {
+  if (!result?.fastest) return [];
+  const routes = [
+    { route: result.fastest, from: origin },
+    result.recommended && { route: result.recommended, from: origin }
+  ];
+  for (const item of result.fastest.attempts || []) {
+    if (item.recovery) { routes.push({ route: item.recovery, from: item.before }); continue; }
+    if (backupRoute(result, item)) continue;
+    const affected = { ...station, edges: station.edges.map(edge => edge.facility === item.facility ? { ...edge, closed: true } : edge) };
+    const option = recoveryWalks(affected, item.before, to).find(choice => choice.kind === 'entrance' || choice.kind === 'exit');
+    if (option?.leave) routes.push({ route: option.leave, from: item.before });
+    if (option) routes.push({ route: option.route, from: option.from });
+  }
+  return routes.filter(Boolean);
+}
+
+// A schematic plan for stations whose places GTFS does not map: the first
+// route runs along x by GTFS pathway length (an elevator adds no horizontal
+// distance, so its landings stack); each other route leaves and rejoins it on
+// its own lane. Only the order, levels and lengths come from the feed.
+function topologyLayout(routes) {
+  const place = new Map();
+  const step = edge => edge.facility ? 0 : THREE.MathUtils.clamp(edge.meters ?? (edge.seconds ?? 10) * .9, 6, 60);
+  routes.forEach(({ route, from }, index) => {
+    const ids = [from, ...route.edges.map(edge => edge.to)];
+    const steps = [0, ...route.edges.map(step)];
+    const lane = index === 0 ? 0 : Math.ceil(index / 2) * (index % 2 ? 1 : -1) * 16;
+    if (!place.size) place.set(ids[0], new THREE.Vector3());
+    let i = 0;
+    while (i < ids.length) {
+      if (place.has(ids[i])) { i++; continue; }
+      let j = i;
+      while (j < ids.length && !place.has(ids[j])) j++;
+      const left = i > 0 ? place.get(ids[i - 1]) : null;
+      const right = j < ids.length ? place.get(ids[j]) : null;
+      // Distance from the anchor before the run (or back from the one after it).
+      const before = k => steps.slice(i, k + 1).reduce((sum, value) => sum + value, 0);
+      const after = k => steps.slice(k + 1, j + 1).reduce((sum, value) => sum + value, 0);
+      const total = before(j) || 1;
+      for (let k = i; k < j; k++) {
+        const p = left && right ? new THREE.Vector3(left.x + (right.x - left.x) * before(k) / total, 0, lane || 16)
+          : left ? new THREE.Vector3(left.x + before(k), 0, lane) : new THREE.Vector3(right.x - after(k), 0, lane);
+        place.set(ids[k], p);
+      }
+      i = j;
+    }
+  });
+  return place;
+}
+
+function positionMap(station, series, focus, exploded, highlightedLeg, reference, context = []) {
+  const mustShow = new Set([...series, ...context].flatMap(({ route, from }) => [from, ...route.edges.map(edge => edge.to)]));
   if (highlightedLeg) {
     mustShow.add(highlightedLeg.from);
     mustShow.add(highlightedLeg.to);
@@ -57,15 +117,22 @@ function positionMap(station, series, focus, exploded, highlightedLeg, reference
     for (const id of focus.impact.endpoints) mustShow.add(id);
   }
   const relevant = station.points.filter(point => mustShow.has(point.id) || !series.length && point.accessible);
-
-  const withCoordinates = point => Number.isFinite(point?.lat) && Number.isFinite(point?.lon);
+  // The journey's routes come first and in a fixed order, so every view of
+  // one journey (default and each replay chapter) gets the same layout.
+  const routes = [...context, ...series];
+  // Where GTFS maps too few places, the routes are laid out from levels and
+  // pathway lengths instead (topology), never from invented coordinates.
+  const topology = !mappedModel(station, routes.map(({ route }) => route)) ||
+    relevant.filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lon)).length < 2;
+  const layout = topology ? topologyLayout(routes) : null;
+  const withCoordinates = point => topology ? layout.has(point?.id) : Number.isFinite(point?.lat) && Number.isFinite(point?.lon);
   const anchors = relevant.filter(withCoordinates);
   if (anchors.length < 2) return null;
-  const knownFloors = new Set(anchors.filter(p => p.floor != null).map(p => p.floor));
-  const lat = reference?.lat ?? anchors.reduce((sum, point) => sum + point.lat, 0) / anchors.length;
-  const lon = reference?.lon ?? anchors.reduce((sum, point) => sum + point.lon, 0) / anchors.length;
+  const knownFloors = new Set(relevant.filter(p => p.floor != null).map(p => p.floor));
+  const lat = topology ? 0 : reference?.lat ?? anchors.reduce((sum, point) => sum + point.lat, 0) / anchors.length;
+  const lon = topology ? 0 : reference?.lon ?? anchors.reduce((sum, point) => sum + point.lon, 0) / anchors.length;
   const lngScale = Math.cos(lat * Math.PI / 180) * 111320;
-  const relative = p => new THREE.Vector3((p.lon - lon) * lngScale, 0, (lat - p.lat) * 111320);
+  const relative = p => topology ? layout.get(p.id).clone() : new THREE.Vector3((p.lon - lon) * lngScale, 0, (lat - p.lat) * 111320);
   const relativeAnchors = anchors.map(relative);
   const footprint = bounds(relativeAnchors).getSize(new THREE.Vector3());
   const centered = reference ? [] : relativeAnchors;
@@ -74,10 +141,10 @@ function positionMap(station, series, focus, exploded, highlightedLeg, reference
   const xz = centered.reduce((sum, p) => sum + p.x * p.z, 0);
   const bearing = reference?.bearing ?? .5 * Math.atan2(2 * xz, xx - zz);
   const floorHeight = reference?.floorHeight ?? THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .14, 6, 24);
-  const grip = reference?.grip ?? THREE.MathUtils.clamp(Math.max(footprint.x, footprint.z) * .003, .35, .8);
+  const spacing = exploded ? station.id === 'place-sstat' ? .96 : 1.48 : .38;
   const assumed = new Map();
   const input = new Map(station.points.map(point => [point.id, point]));
-  for (const { route, from } of series) {
+  for (const { route, from } of routes) {
     const ids = [from, ...route.edges.map(edge => edge.to)];
     for (const [index, id] of ids.entries()) {
       if (input.get(id)?.floor != null) continue;
@@ -87,6 +154,11 @@ function positionMap(station, series, focus, exploded, highlightedLeg, reference
     }
   }
   if (!knownFloors.size) return null;
+  // Route thickness follows the framed model (deck size and stacked levels),
+  // so lines look the same weight on screen at small and large stations.
+  const stack = (Math.max(...knownFloors) - Math.min(...knownFloors)) * floorHeight * spacing * 2.1;
+  const frame = Math.max(footprint.x + floorHeight * 1.4, footprint.z + floorHeight * 1.45, stack, 12);
+  const grip = reference?.grip ?? THREE.MathUtils.clamp(frame * .0075, .07, .45);
   const positions = new Map();
   const baseFloor = reference?.baseFloor ?? Math.min(...knownFloors);
   for (const point of station.points) {
@@ -94,11 +166,72 @@ function positionMap(station, series, focus, exploded, highlightedLeg, reference
     const floor = point.floor ?? assumed.get(point.id);
     if (floor == null || !knownFloors.has(floor)) continue;
     const p = relative(point);
-    p.y = (floor - baseFloor) * floorHeight * (exploded ? station.id === 'place-sstat' ? .96 : 1.48 : .38);
+    p.y = (floor - baseFloor) * floorHeight * spacing;
     positions.set(point.id, { p, floor, point });
   }
+  // GTFS leaves many junctions (often both landings of an elevator) without
+  // coordinates. Place each from the mapped points it connects to, on its own
+  // GTFS level, and stand both landings of an elevator on one shaft. These
+  // positions are schematic and flagged as inferred.
+  const height = floor => (floor - baseFloor) * floorHeight * spacing;
+  // Unmapped junctions along a drawn route first go on the line between the
+  // mapped points either side of them, spaced by GTFS pathway length (an
+  // elevator adds no horizontal distance), so the route keeps its order
+  // without turns the feed never described.
+  for (const { route, from } of routes) {
+    const ids = [from, ...route.edges.map(edge => edge.to)];
+    const weight = [0, ...route.edges.map(edge => edge.facility ? 0 : edge.meters ?? edge.seconds ?? 1)];
+    let last = positions.has(ids[0]) ? 0 : -1;
+    for (let i = 1; i < ids.length; i++) {
+      if (!positions.has(ids[i])) continue;
+      if (last >= 0 && i - last > 1) {
+        const total = weight.slice(last + 1, i + 1).reduce((sum, value) => sum + value, 0);
+        let run = 0;
+        for (let k = last + 1; k < i; k++) {
+          run += weight[k];
+          const point = input.get(ids[k]);
+          const floor = point?.floor ?? assumed.get(ids[k]);
+          if (floor == null || !knownFloors.has(floor) || positions.has(ids[k])) continue;
+          const p = positions.get(ids[last]).p.clone().lerp(positions.get(ids[i]).p, total > 0 ? run / total : (k - last) / (i - last));
+          p.y = height(floor);
+          positions.set(ids[k], { p, floor, point, inferred: true });
+        }
+      }
+      last = i;
+    }
+  }
+  const neighbours = new Map();
+  for (const { from, to } of station.edges) {
+    for (const [a, b] of [[from, to], [to, from]]) {
+      if (!neighbours.has(a)) neighbours.set(a, new Set());
+      neighbours.get(a).add(b);
+    }
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    const placed = [];
+    for (const point of station.points) {
+      if (positions.has(point.id)) continue;
+      const floor = point.floor ?? assumed.get(point.id);
+      if (floor == null || !knownFloors.has(floor)) continue;
+      const near = [...neighbours.get(point.id) || []].map(id => positions.get(id)).filter(Boolean);
+      if (!near.length) continue;
+      const sameFloor = near.filter(item => item.floor === floor);
+      const basis = sameFloor.length ? sameFloor : near;
+      const p = basis.reduce((sum, item) => sum.add(item.p), new THREE.Vector3()).divideScalar(basis.length);
+      p.y = height(floor);
+      placed.push([point.id, { p, floor, point, inferred: true }]);
+    }
+    if (!placed.length) break;
+    for (const [id, item] of placed) positions.set(id, item);
+  }
+  for (const { from, to, facility } of station.edges) {
+    const a = positions.get(from), b = positions.get(to);
+    if (!facility || !a || !b || (!a.inferred && !b.inferred)) continue;
+    const anchor = !a.inferred ? a.p : !b.inferred ? b.p : a.p.clone().lerp(b.p, .5);
+    for (const item of [a, b]) if (item.inferred) { item.p.x = anchor.x; item.p.z = anchor.z; }
+  }
   return {
-    positions, relevant: new Set(relevant.map(point => point.id)),
+    positions, spacing, topology, relevant: new Set(relevant.map(point => point.id)),
     reference: { lat, lon, baseFloor, floorHeight, grip, bearing }
   };
 }
@@ -111,6 +244,40 @@ function segment(parent, start, end, radius, material) {
   mesh.position.copy(start).addScaledVector(vector, .5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vector.normalize());
   parent.add(mesh);
+}
+
+function walkway(from, to, width, kind) {
+  const start = from.clone().add(new THREE.Vector3(0, -.4, 0));
+  const end = to.clone().add(new THREE.Vector3(0, -.4, 0));
+  const flat = Math.hypot(end.x - start.x, end.z - start.z);
+  const length = start.distanceTo(end);
+  const group = new THREE.Group();
+  group.position.lerpVectors(start, end, .5);
+  group.rotation.order = 'YXZ';
+  group.rotation.y = Math.atan2(end.x - start.x, end.z - start.z);
+  group.rotation.x = -Math.atan2(end.y - start.y, flat);
+  const add = (material, x, y, z, w, h, d) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = h > .3;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  const slab = new THREE.MeshStandardMaterial({ color: kind === 'escalator' ? 0x5d6a70 : 0x9aa6ab, roughness: .8 });
+  const side = kind === 'escalator' ? new THREE.MeshStandardMaterial({ color: 0x3a4448, roughness: .5, metalness: .3 })
+    : new THREE.MeshStandardMaterial({ color: 0x8fbcc6, roughness: .22, metalness: .2, transparent: true, opacity: .4, depthWrite: false });
+  const metal = new THREE.MeshStandardMaterial({ color: 0xa7b6bc, roughness: .34, metalness: .6 });
+  add(slab, 0, -.2, 0, width, .4, length);
+  for (const x of [-1, 1]) {
+    add(side, x * width / 2, .45, 0, .12, .9, length);
+    add(metal, x * width / 2, .95, 0, .16, .12, length);
+  }
+  if (kind !== 'ramp') {
+    const treads = Math.min(40, Math.max(3, Math.floor(length / .7)));
+    const tread = new THREE.MeshStandardMaterial({ color: kind === 'escalator' ? 0xb7c0c4 : 0xc3c9c6, roughness: .7, metalness: kind === 'escalator' ? .4 : 0 });
+    for (let i = 0; i < treads; i++) add(tread, 0, .03, (i + .5) / treads * length - length / 2, width * .9, .1, length / treads * .45);
+  }
+  return group;
 }
 
 function dot(parent, position, radius, material) {
@@ -220,7 +387,7 @@ export class StationScene {
       element.setAttribute('aria-pressed', String(!!options.selected));
     } else element.setAttribute('aria-hidden', 'true');
     this.pins.append(element);
-    this.anchorNodes.push({ position, element });
+    this.anchorNodes.push({ position, element, corners: options.corners });
     return element;
   }
 
@@ -234,22 +401,28 @@ export class StationScene {
     }
     this.pins.replaceChildren();
     delete this.stage.dataset.architecture;
+    delete this.stage.dataset.scenery;
     this.anchorNodes = [];
+    this.occluders = [];
     this.floors = [];
     this.replay = null;
     this.frame = null;
   }
 
   update(station, result, origin, failure, opts) {
-    const series = opts.preview ? [opts.preview] : routeSeries(result, origin, failure);
+    const series = opts.preview ? [opts.preview] : routeSeries(result, origin, failure, opts.alternate);
     const highlighted = opts.highlightedLeg && station.edges.find(edge => edge.id === opts.highlightedLeg);
-    const data = positionMap(station, series, opts.focus, opts.exploded, highlighted, opts.camera?.reference);
+    const data = positionMap(station, series, opts.focus, opts.exploded, highlighted, opts.camera?.reference, opts.preview ? [] : journeyContext(station, result, origin, opts.to ?? result?.fastest?.end));
     this.compact = opts.compact;
     this.stage.removeAttribute('data-selected-leg');
     this.clear();
     if (!data) { this.draw(); return false; }
     const { positions, relevant, reference } = data;
+    this.topology = data.topology;
+    this.stage.dataset.layout = data.topology ? 'topology' : 'mapped';
     const { floorHeight, grip, bearing } = this.reference = reference;
+    // Heights above the deck shrink with the line weight on small stations.
+    const rise = height => new THREE.Vector3(0, height * THREE.MathUtils.clamp(grip / .45, .25, 1), 0);
     const pathAvailable = ({ from, to }) => {
       const start = positions.get(from)?.p;
       const end = positions.get(to)?.p;
@@ -272,24 +445,82 @@ export class StationScene {
     const isFocused = floor => opts.focusedFloor === '' || String(floor) === opts.focusedFloor;
     const fitPoints = [];
     const focusedPoints = [];
+    const southStation = station.id === 'place-sstat';
+    const traits = stationTraits(station);
+    const yOf = floor => (floor - reference.baseFloor) * floorHeight * data.spacing;
+    const sceneryContext = { traits, floorHeight, textures: this.textures, streetY: yOf(traits.streetFloor) };
+    const landmarkFloor = levels.has(traits.streetFloor) ? traits.streetFloor : Math.max(...levels.keys());
+    // Each deck takes the GTFS level name most of its points carry. GTFS
+    // sometimes gives two levels the same name (Malden Center has two
+    // "Street" levels); those decks add "upper" and "lower" from their height.
+    const names = new Map([...levels].map(([floor, items]) => {
+      const tally = new Map();
+      for (const { point: { level } } of items) if (level && level !== 'Level unspecified') tally.set(level, (tally.get(level) || 0) + 1);
+      return [floor, [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] || `L${floor}`];
+    }));
+    for (const name of new Set(names.values())) {
+      const same = [...names].filter(([, value]) => value === name).map(([floor]) => floor).sort((a, b) => b - a);
+      if (same.length > 1) same.forEach((floor, k) => names.set(floor, `${name} · ${same.length === 2 ? ['upper', 'lower'][k] : `level ${k + 1}`}`));
+    }
     const plates = new Map();
-    for (const [floor, items] of [...levels].sort(([a], [b]) => b - a)) {
+    const decks = [...levels].sort(([a], [b]) => b - a).map(([floor, items]) => {
       const box = bounds(items.map(item => item.p));
       const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const width = Math.max(size.x + floorHeight * 1.36, floorHeight * 2.2);
-      const length = Math.max(size.z + floorHeight * 1.45, floorHeight * 1.8);
-      const focused = isFocused(floor);
+      return { floor, items, center: box.getCenter(new THREE.Vector3()),
+        width: Math.max(size.x + floorHeight * 1.36, floorHeight * 2.2), length: Math.max(size.z + floorHeight * 1.45, floorHeight * 1.8) };
+    });
+    // A deck that covers a quarter or more of a lower deck turns see-through,
+    // so the level, elevators and train below it stay readable.
+    const covers = (upper, lower) => {
+      const x = Math.min(upper.center.x + upper.width / 2, lower.center.x + lower.width / 2) - Math.max(upper.center.x - upper.width / 2, lower.center.x - lower.width / 2);
+      const z = Math.min(upper.center.z + upper.length / 2, lower.center.z + lower.length / 2) - Math.max(upper.center.z - upper.length / 2, lower.center.z - lower.length / 2);
+      return x > 0 && z > 0 && x * z > .25 * lower.width * lower.length;
+    };
+    // The deck layout, for checks that every view of a journey shares it.
+    this.stage.dataset.decks = decks.map(({ floor, center, width, length }) =>
+      [floor, center.x, center.z, width, length].map(value => Math.round(value * 10) / 10).join(':')).join('|');
+    const viewAngle = bearing - Math.PI / 2 + .24;
+    sceneryContext.view = new THREE.Vector3(Math.cos(viewAngle), 0, Math.sin(viewAngle));
+    // Scenery is placed in two passes: every deck first draws what the feed
+    // implies (tracks, bus lanes, furniture) and reserves its ground, top deck
+    // first, so lower tracks can take the side upper levels leave open; then
+    // roads, parking, water and buildings go only where nothing is reserved.
+    const footprints = decks.map(({ center, width, length, floor }) => ({ x0: center.x - width / 2, x1: center.x + width / 2,
+      z0: center.z - length / 2, z1: center.z + length / 2, y: center.y, floor }));
+    sceneryContext.decks = footprints;
+    sceneryContext.reserved = [];
+    // Pathways between the places drawn, so scenery on a deck stays off them.
+    sceneryContext.paths = station.edges.map(edge => [positions.get(edge.from), positions.get(edge.to)])
+      .filter(([a, b]) => a && b && relevant.has(a.point.id) && relevant.has(b.point.id))
+      .map(([a, b]) => [a.p.x, a.p.z, b.p.x, b.p.z]);
+    sceneryContext.hull = footprints.reduce((h, r) => ({ x0: Math.min(h.x0, r.x0), x1: Math.max(h.x1, r.x1),
+      z0: Math.min(h.z0, r.z0), z1: Math.max(h.z1, r.z1) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+    const deckInfo = decks.map(({ items, center, width, length }) => {
       const uses = items.map(item => ({ ...item, finish: pointFinish(item.point) }));
       const use = ['street', 'mezzanine', 'platform', 'terminal'].find(finish => uses.some(item => item.finish === finish)) || 'neutral';
       const platforms = uses.filter(item => item.finish === 'platform');
       const platformArea = platforms.length && use !== 'platform' ? platformInset(platforms, center, width, length, floorHeight) : null;
-      const opacity = !focused ? .16 : opts.exploded || opts.focusedFloor !== '' ? 1 : .70;
-      const southStation = station.id === 'place-sstat';
+      return { uses, use, platformArea };
+    });
+    const dressedDecks = decks.map(({ floor, center, width, length }, index) => {
+      const { uses, use, platformArea } = deckInfo[index];
+      if (southStation && ((use === 'street' && platformArea) || use === 'terminal' || use === 'mezzanine')) return null;
+      return dressDeck({ center, width, length, floor, items: uses, use, level: names.get(floor), opacity: isFocused(floor) ? 1 : .16,
+        gapAbove: (index ? decks[index - 1].center.y : Infinity) - center.y, first: floor === landmarkFloor }, sceneryContext);
+    });
+    for (const extra of dressedDecks.flatMap(item => item?.extras || []).sort((a, b) => a.phase - b.phase)) extra.run();
+    const bedArea = bed => (bed.x1 - bed.x0) * (bed.z1 - bed.z0);
+    for (const [index, { floor, items, center, width, length }] of decks.entries()) {
+      const focused = isFocused(floor);
+      const { uses, use, platformArea } = deckInfo[index];
+      const covering = opts.focusedFloor === '' && decks.slice(index + 1).some(lower => isFocused(lower.floor) && covers(decks[index], lower));
+      // A deck over a lower level's tracks or bus lane is lighter still, so the train reads through it.
+      const overTrain = opts.focusedFloor === '' && !southStation && decks.slice(index + 1).some((lower, k) => isFocused(lower.floor) &&
+        (dressedDecks[index + 1 + k]?.beds || []).some(bed => overlapArea(footprints[index], bed) > .2 * bedArea(bed)));
+      const opacity = !focused ? .16 : overTrain ? .4 : covering ? .5 : opts.exploded || opts.focusedFloor !== '' ? 1 : .70;
+      const label = names.get(floor);
       const groundCutaway = southStation && use === 'street' && platformArea;
-      model.add(stationDeck(center, width, length, floorHeight, {
-        opacity, use: groundCutaway ? 'concourse' : use, platformArea: groundCutaway ? null : platformArea, textures: this.textures
-      }));
+      let tactileSide = 1;
       if (groundCutaway) {
         const originPoint = positions.get(origin);
         const doorway = originPoint?.floor === floor ? originPoint : uses.find(item => item.point.kind === 'Entrance');
@@ -308,13 +539,40 @@ export class StationScene {
           fitPoints.push(canopy);
           if (focused) focusedPoints.push(canopy);
         }
+      } else {
+        const dressed = dressedDecks[index];
+        model.add(dressed.group);
+        tactileSide = dressed.tactileSide;
+        fitPoints.push(...dressed.points);
+        if (focused) focusedPoints.push(...dressed.points);
+        this.stage.dataset.scenery = 'schematic';
       }
-      const label = uses.find(item => item.finish === use && item.point.level !== 'Level unspecified')?.point.level
-        || items.find(item => item.point.level !== 'Level unspecified')?.point.level || `L${floor}`;
-      this.floors.push({ id: floor, title: platformArea ? `${label} + platform` : label });
+      // A platform inset on a mixed deck gets its edge strip only where it
+      // reaches the deck edge the tracks run along; otherwise the strip would
+      // mark an edge with no tracks beside it.
+      if (platformArea && !groundCutaway) {
+        const alongZ = length >= width;
+        const edge = Math.abs(alongZ ? platformArea.x + tactileSide * platformArea.width / 2 : platformArea.z + tactileSide * platformArea.depth / 2);
+        if (edge < (alongZ ? width : length) / 2 - floorHeight * .4) tactileSide = 0;
+      }
+      model.add(stationDeck(center, width, length, floorHeight, {
+        opacity, use: groundCutaway ? 'concourse' : use, platformArea: groundCutaway ? null : platformArea, textures: this.textures, tactileSide
+      }));
+      // "+ platform" only when the deck's level name is not itself the platform.
+      const withPlatform = platformArea && !uses.some(item => item.point.level === label.split(' · ')[0] && item.finish === 'platform');
+      this.floors.push({ id: floor, title: withPlatform ? `${label} + platform` : label });
       if (focused) {
-        const floorLabel = platformArea && opts.focusedFloor === '' ? `${label} + platform` : label;
-        this.marker(new THREE.Vector3(center.x - width * .44, center.y, center.z + length * .46), floorLabel, { className: 'level-marker', finish: use });
+        const floorLabel = withPlatform && opts.focusedFloor === '' ? `${label} + platform` : label;
+        // Anchored at the front-most point of the deck edge that is on screen
+        // (see draw), so the name never lands on the deck above and stays in
+        // view when the camera frames only the route.
+        const rim = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        const levelCorners = rim.flatMap(([x, z], k) => Array.from({ length: 8 }, (_, n) => {
+          const [x2, z2] = rim[(k + 1) % 4];
+          const t = n / 8;
+          return new THREE.Vector3(center.x + (x + (x2 - x) * t) * width * .44, center.y, center.z + (z + (z2 - z) * t) * length * .46);
+        }));
+        this.marker(levelCorners[0].clone(), floorLabel, { className: 'level-marker', finish: use, corners: levelCorners });
         if (platformArea && opts.focusedFloor !== '') {
           const alongZ = platformArea.depth > platformArea.width;
           this.marker(new THREE.Vector3(center.x + platformArea.x + (alongZ ? platformArea.width * .43 : 0), center.y,
@@ -337,21 +595,22 @@ export class StationScene {
       if (!a || !b || (!isFocused(a.floor) && !isFocused(b.floor))) continue;
       const highlighted = opts.focus?.id === edge.facility;
       const visible = plates.get(a.floor)?.containsPoint(a.p) && plates.get(b.floor)?.containsPoint(b.p);
-      if (highlighted) segment(model, a.p.clone().add(new THREE.Vector3(0, 2.65, 0)), b.p.clone().add(new THREE.Vector3(0, 2.65, 0)), grip * 1.55, dependencyMaterial);
+      if (highlighted) segment(model, a.p.clone().add(rise(2.65)), b.p.clone().add(rise(2.65)), grip * 1.55, dependencyMaterial);
       if (!edge.facility || shafts.has(edge.facility) || !visible) continue;
       shafts.add(edge.facility);
       const failed = opts.closed.includes(edge.facility);
       const prominent = routeLifts.has(edge.facility) || failed || highlighted;
       const pin = a.p.clone().lerp(b.p, .5);
-      const styled = prominent && glazedShaft(a.p, b.p,
-        Math.max(3.2, floorHeight * (station.id === 'place-sstat' ? .41 : .35)), failed || highlighted);
+      // Every labelled lift has its shaft; lifts off the route are slimmer.
+      const styled = glazedShaft(a.p, b.p,
+        Math.max(prominent ? 3.2 : 2.4, floorHeight * (southStation ? .41 : prominent ? .35 : .27)), failed || highlighted);
       if (styled) {
-        if (station.id === 'place-sstat') styled.shaft.rotation.y = Math.PI / 2;
+        if (southStation) styled.shaft.rotation.y = Math.PI / 2;
         model.add(styled.shaft);
       }
       if (prominent && opts.focusedFloor !== '' && a.floor !== b.floor) focusedPoints.push(a.p, b.p);
       const lift = station.lifts.find(item => item.id === edge.facility);
-      const title = /^\d+$/.test(edge.facility) ? (failed ? `Lift #${edge.facility}` : `#${edge.facility}`) : '↕';
+      const title = /^\d+$/.test(edge.facility) ? (failed ? `Lift #${edge.facility}` : `#${edge.facility}`) : 'Elevator';
       const button = this.marker(pin, title, {
         className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'}`,
         action: () => opts.onLift(edge.facility), selected: highlighted,
@@ -359,23 +618,44 @@ export class StationScene {
       });
       if (edge.facility === failure?.facility && styled) incidentShaft = { button, ...styled, highlighted };
     }
+    // Walkways between levels (ramps, stairs, escalators) are drawn under the
+    // route, so no leg crosses open air. Their kind comes from the GTFS
+    // pathway text; their shape is schematic.
+    const linked = new Set();
+    for (const edge of station.edges) {
+      if (edge.facility || !relevant.has(edge.from) || !relevant.has(edge.to)) continue;
+      const a = positions.get(edge.from), b = positions.get(edge.to);
+      if (!a || !b || a.floor === b.floor || (!isFocused(a.floor) && !isFocused(b.floor))) continue;
+      const key = [edge.from, edge.to].sort().join('>');
+      if (linked.has(key)) continue;
+      linked.add(key);
+      const flat = Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z);
+      if (flat < floorHeight * .15) continue;
+      const text = `${edge.text || ''} ${edge.sign || ''}`;
+      model.add(walkway(a.p, b.p, Math.max(1.4, floorHeight * .2), /escalator/i.test(text) ? 'escalator' : /stair/i.test(text) ? 'stairs' : 'ramp'));
+    }
     for (const id of affected) {
       const item = positions.get(id);
       if (!item || !isFocused(item.floor)) continue;
-      const position = item.p.clone().add(new THREE.Vector3(0, 2.8, 0));
+      const position = item.p.clone().add(rise(2.8));
       dot(model, position, grip * 1.1, dependencyMaterial);
       this.marker(position, item.point.name, { className: 'route-marker dependency-marker' });
     }
 
     const objects = {};
     const traces = {};
+    const routePoints = [];
+    const endpoints = new Map();
+    const alternateKind = series.find(item => item.type === 'plan')?.alternate;
+    const alternateLabel = (type, id, from, end) => type !== 'plan' || !alternateKind ? ''
+      : alternateKind === 'entrance' && id === from ? 'Other entrance' : alternateKind === 'exit' && id === end ? 'Other exit' : '';
     const interrupted = new THREE.MeshBasicMaterial({ color: color.fast, transparent: true, opacity: .32, depthWrite: false });
     const failedLeg = new THREE.MeshBasicMaterial({ color: color.closed });
     for (const { route, from, type } of series) {
       const group = new THREE.Group();
       objects[type] = group;
       model.add(group);
-      const offset = new THREE.Vector3(0, { fast: .68, blocked: .66, plan: 1.55, recovery: 2.48 }[type], 0);
+      const offset = rise({ fast: .68, blocked: .66, plan: 1.55, recovery: 2.48 }[type]);
       const radius = grip * (type === 'plan' ? 1.55 : 1.1);
       const material = new THREE.MeshBasicMaterial({ color: color[type], transparent: true, opacity: 1 });
       const brokenMaterial = new THREE.MeshBasicMaterial({ color: color.closed, transparent: true, opacity: 1 });
@@ -407,30 +687,83 @@ export class StationScene {
         }
       }
       traces[type] = trace;
+      for (const { a, b } of trace) routePoints.push(a, a.clone().lerp(b, .5), b);
       if (type === 'plan' || (!series.some(item => item.type === 'plan') && type !== 'recovery')) {
         for (const id of new Set([from, route.end])) {
           const point = positions.get(id);
           if (!point || !isFocused(point.floor) || affected.has(id)) continue;
           const position = point.p.clone().add(offset);
-          dot(group, position, grip * 2.35, material);
+          dot(group, position, Math.min(grip * 2.35, floorHeight * .075), material);
+          if (!endpoints.has(id)) endpoints.set(id, { position, start: id === from, other: alternateLabel(type, id, from, route.end) });
         }
+      }
+    }
+    // Routes on lower floors stay readable through the decks above them: a
+    // faint copy of every route mesh draws without depth testing.
+    const ghostPaint = new Map();
+    for (const group of Object.values(objects)) {
+      const meshes = [];
+      group.traverse(item => { if (item.isMesh) meshes.push(item); });
+      for (const mesh of meshes) {
+        if (!ghostPaint.has(mesh.material)) ghostPaint.set(mesh.material, new THREE.MeshBasicMaterial({
+          color: mesh.material.color, transparent: true, opacity: .5 * mesh.material.opacity, depthTest: false, depthWrite: false }));
+        const ghost = new THREE.Mesh(mesh.geometry, ghostPaint.get(mesh.material));
+        ghost.position.copy(mesh.position);
+        ghost.quaternion.copy(mesh.quaternion);
+        ghost.renderOrder = 2;
+        mesh.parent.add(ghost);
+      }
+    }
+    if (!opts.compact) {
+      // With an alternate entrance the original origin keeps its Start label.
+      const original = series.find(item => item.type === 'plan')?.alternate && positions.get(origin);
+      if (original && isFocused(original.floor) && !endpoints.has(origin)) {
+        endpoints.set(origin, { position: original.p.clone().add(rise(.68)), start: true });
+      }
+      for (const [id, { position, start, other }] of endpoints) {
+        const name = positions.get(id).point.name.replace(/^\d+\s*\|\s*/, '');
+        this.marker(position.clone().add(new THREE.Vector3(0, grip, 0)), `${other || (start ? 'Start' : 'End')} · ${name}`,
+          { className: `route-marker endpoint-marker ${start ? 'start' : 'end'}` });
       }
     }
     if (failure) {
       const approach = (traces.fast || []).filter(edge => edge.start < failure.prefix);
       const landing = positions.get(failure.before);
       const marker = landing && isFocused(landing.floor) ? this.marker(
-        landing.p.clone().add(new THREE.Vector3(0, 1.2, 0)), '× Elevator blocked', { className: 'route-marker outage-marker replay-pin-hidden' }) : null;
+        landing.p.clone().add(rise(1.2)), '× Elevator blocked', { className: 'route-marker outage-marker replay-pin-hidden' }) : null;
       const backupRoute = series.find(item => item.type === 'plan')?.route;
       this.replay = {
         objects, marker, incidentShaft,
         approach: replayTrace(model, approach, color.fast, 20),
         detour: replayTrace(model, traces.recovery || [], color.recovery, 22),
         backup: replayTrace(model, traces.plan || [], color.plan, 24),
-        prefix: failure.prefix, detourSeconds: failure.recovery?.seconds || 0,
+        prefix: failure.prefix, detourSeconds: series.find(item => item.type === 'recovery')?.route.seconds || 0,
         backupSeconds: backupRoute?.seconds ?? traces.plan?.at(-1)?.finish ?? 0, backedUp: backupRoute?.seconds != null
       };
     }
+    // Tall scenery (buildings, garages, trees) fades while it stands on the
+    // camera's side of the station, so turning the model never hides a route.
+    const fitBox = bounds(fitPoints);
+    this.deckBox = bounds([...plates.values()].flatMap(box => [box.min, box.max]));
+    this.modelCenter = fitBox.getCenter(new THREE.Vector3());
+    const fitSize = fitBox.getSize(new THREE.Vector3());
+    this.modelRadius = Math.hypot(fitSize.x, fitSize.z) / 2;
+    this.occluders = [];
+    // Only the outermost occluder fades: a lot fades with everything on it.
+    const nested = item => { for (let up = item.parent; up; up = up.parent) if (up.userData.occluder) return true; return false; };
+    model.updateMatrixWorld(true);
+    model.traverse(item => { if (item.userData.occluder && !nested(item)) this.occluders.push(item); });
+    for (const item of this.occluders) {
+      item.userData.box = new THREE.Box3().setFromObject(item);
+      item.userData.center = item.userData.box.getCenter(new THREE.Vector3());
+      item.traverse(mesh => {
+        if (!mesh.isMesh) return;
+        // A deck mesh carries one material per face group.
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(material => material.clone()) : mesh.material.clone();
+        mesh.userData.base = [mesh.material].flat().map(material => ({ opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite }));
+      });
+    }
+    this.routePoints = routePoints;
     this.framePoints = focusedPoints.length ? focusedPoints : fitPoints;
     this.frame = bounds(this.framePoints);
     this.bearing = bearing;
@@ -440,8 +773,8 @@ export class StationScene {
     if (highlighted) {
       const start = positions.get(highlighted.from), end = positions.get(highlighted.to);
       if (start && end) {
-        const startWorld = start.p.clone().add(new THREE.Vector3(0, 3, 0));
-        const endWorld = end.p.clone().add(new THREE.Vector3(0, 3, 0));
+        const startWorld = start.p.clone().add(rise(3));
+        const endWorld = end.p.clone().add(rise(3));
         const paint = new THREE.MeshBasicMaterial({ color: 0xe6fff6, depthTest: false, depthWrite: false });
         segment(model, startWorld, endWorld, grip * 1.55, paint);
         dot(model, startWorld, grip * 2.2, paint);
@@ -599,10 +932,58 @@ export class StationScene {
       this.resize();
       return;
     }
+    if (this.occluders?.length) {
+      const view = this.camera.position.clone().sub(this.controls.target);
+      view.y = 0;
+      view.normalize();
+      this.camera.updateMatrixWorld();
+      const eye = this.camera.position;
+      const route = this.routePoints.map(p => ({ s: p.clone().project(this.camera), d: p.distanceTo(eye) }));
+      const corner = new THREE.Vector3();
+      for (const item of this.occluders) {
+        const toward = item.userData.center.clone().sub(this.modelCenter);
+        toward.y = 0;
+        // On the camera's side of the station (near its middle, or beyond a
+        // face the camera looks at), or in front of any part of a route on
+        // screen.
+        const { box } = item.userData;
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let n = 0; n < 8; n++) {
+          corner.set(n & 1 ? box.max.x : box.min.x, n & 2 ? box.max.y : box.min.y, n & 4 ? box.max.z : box.min.z).project(this.camera);
+          x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
+        }
+        const near = box.distanceToPoint(eye);
+        const c = item.userData.center, fit = this.deckBox;
+        const fade = toward.dot(view) > this.modelRadius * .3
+          || (c.x > fit.max.x && view.x > .8) || (c.x < fit.min.x && view.x < -.8)
+          || (c.z > fit.max.z && view.z > .8) || (c.z < fit.min.z && view.z < -.8)
+          || route.some(({ s, d }) => d > near && s.x > x0 && s.x < x1 && s.y > y0 && s.y < y1);
+        if (item.userData.faded === fade) continue;
+        item.userData.faded = fade;
+        item.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          [mesh.material].flat().forEach((material, i) => {
+            const base = mesh.userData.base[i];
+            material.transparent = fade || base.transparent;
+            material.opacity = fade ? .14 : base.opacity;
+            material.depthWrite = !fade && base.depthWrite;
+            material.needsUpdate = true;
+          });
+        });
+      }
+    }
     this.renderer.render(this.scene, this.camera);
     const dependencies = [];
-    for (const { position, element } of this.anchorNodes) {
-      const { x, y } = position.clone().project(this.camera);
+    for (const node of this.anchorNodes) {
+      const { element, corners } = node;
+      if (corners) {
+        const projected = corners.map(corner => ({ corner, at: corner.clone().project(this.camera) }));
+        const onScreen = projected.filter(({ at }) => Math.abs(at.x) < .88 && Math.abs(at.y) < .88);
+        // Front-most first; the label falls back along its own deck edge.
+        node.candidates = (onScreen.length ? onScreen : projected).sort((a, b) => a.at.y - b.at.y);
+        node.position = node.candidates[0].corner;
+      }
+      const { x, y } = node.position.clone().project(this.camera);
       const isLevel = element.classList.contains('level-marker');
       let left = (x + 1) * width * .5;
       if (this.compact && isLevel) left = Math.min(width - 86, Math.max(32, left));
@@ -610,6 +991,53 @@ export class StationScene {
       element.style.top = `${(1 - y) * height * .5}px`;
       element.hidden = Math.abs(x) > 1 || Math.abs(y) > 1;
       if (!element.hidden && element.classList.contains('dependency-marker')) dependencies.push(element);
+    }
+    // Labels clear of each other, most important first: the outage tag stays
+    // put, the failed or inspected lift's tag shifts sideways, start/end
+    // labels move up, other lift tags on the routes shift sideways, lift tags
+    // off the routes hide. A floor
+    // name moves to another point on its own deck's edge, never onto another
+    // deck, and is hidden if no point is free (the floor menu still names it).
+    const rank = element => element.classList.contains('outage-marker') ? (element.classList.contains('replay-pin-hidden') ? -1 : 0)
+      : element.matches('.shaft-marker.failed, .shaft-marker.selected') ? .2
+      : element.classList.contains('endpoint-marker') ? .3
+      : element.classList.contains('shaft-marker') ? (element.classList.contains('minor-shaft') ? 1 : .5)
+      : element.classList.contains('level-marker') ? 3 : -1;
+    const taken = [];
+    const labels = this.anchorNodes.map(({ element }) => element).filter(element => !element.hidden && rank(element) >= 0)
+      .sort((a, b) => rank(a) - rank(b));
+    const clear = box => !taken.some(other => box.left < other.right + 3 && box.right > other.left - 3 &&
+      box.top < other.bottom + 3 && box.bottom > other.top - 3);
+    for (const element of labels) {
+      const kind = rank(element);
+      const node = this.anchorNodes.find(item => item.element === element);
+      if (kind === 3 && node.candidates) {
+        const box = element.getBoundingClientRect();
+        const left0 = parseFloat(element.style.left);
+        const top0 = parseFloat(element.style.top);
+        const spot = node.candidates.map(({ at }) => {
+          let left = (at.x + 1) * width * .5;
+          if (this.compact) left = Math.min(width - 86, Math.max(32, left));
+          return { left, top: (1 - at.y) * height * .5 };
+        }).find(({ left, top }) => Math.abs(left / width * 2 - 1) <= 1 && Math.abs(1 - top / height * 2) <= 1 && clear({
+          left: box.left + left - left0, right: box.right + left - left0, top: box.top + top - top0, bottom: box.bottom + top - top0
+        }));
+        if (!spot) { element.hidden = true; continue; }
+        element.style.left = `${spot.left}px`;
+        element.style.top = `${spot.top}px`;
+        taken.push(element.getBoundingClientRect());
+        continue;
+      }
+      if (kind === 1 && !clear(element.getBoundingClientRect())) { element.hidden = true; continue; }
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const box = element.getBoundingClientRect();
+        const clash = taken.find(other => box.left < other.right + 3 && box.right > other.left - 3 &&
+          box.top < other.bottom + 3 && box.bottom > other.top - 3);
+        if (!clash) break;
+        if (kind === .3) element.style.top = `${parseFloat(element.style.top) - (box.bottom - clash.top) - 4}px`;
+        else element.style.left = `${parseFloat(element.style.left) + (clash.right - box.left) + 4}px`;
+      }
+      taken.push(element.getBoundingClientRect());
     }
     if (this.compact || dependencies.length > 1) {
       const stage = this.stage.getBoundingClientRect();

@@ -3,7 +3,7 @@ import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url';
 import { parseFeed } from './feed.js';
 import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, ingestStation, timetableBatches, resolveAlertSnapshot, searchWaypoints, setupGraph, stationAlerts, stationList } from './graph.js';
 import { endpoints } from './routing.js';
-import { recoveryAnalysis } from './recovery.js';
+import { networkImpact, recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
@@ -21,25 +21,28 @@ const execute = (engine, statement, params) => {
   return result;
 };
 const dbQuery = (engine, statement, params) => execute(engine, statement, params).rows;
-const shownParam = value => Array.isArray(value) ? (value.length > 6 ? `[${value.length} items]` : value) : value;
 
-// Records every Cypher statement Relate executes for one analysis, grouped by statement.
+// Records every Cypher statement Relate executes for one analysis. Calls are
+// grouped by statement for the summary, and each call keeps its own complete
+// parameters, row count, time and the analysis step that issued it.
 function traced() {
   const groups = new Map();
+  let step = 'Analysis';
   const run = (statement, params) => {
     const result = execute(db, statement, params);
     const cypher = statement.trim().replace(/\n\s+/g, '\n  ');
-    if (!groups.has(cypher)) {
-      groups.set(cypher, { cypher, params: Object.fromEntries(Object.entries(params || {}).map(([key, value]) => [key, shownParam(value)])),
-        calls: 0, rows: 0, ms: 0, cached: 0 });
-    }
+    if (!groups.has(cypher)) groups.set(cypher, { cypher, calls: 0, rows: 0, ms: 0, cached: 0, runs: [] });
     const group = groups.get(cypher);
+    const ms = result.elapsed_ms || 0;
     group.calls++;
     group.rows += result.rows.length;
-    group.ms += result.elapsed_ms || 0;
+    group.ms += ms;
     if (result.plan_cache === 'hit') group.cached++;
+    group.runs.push({ step, params: params || {}, rows: result.rows.length, ms: Math.round(ms * 1000) / 1000,
+      cached: result.plan_cache === 'hit' });
     return result.rows;
   };
+  run.step = label => { step = label; };
   return { run, log: () => [...groups.values()].map(group => ({ ...group, ms: Math.round(group.ms * 100) / 100 })) };
 }
 const query = (statement, params) => dbQuery(db, statement, params);
@@ -157,7 +160,14 @@ const tasks = {
     const result = recoveryAnalysis(trace.run, { ...payload, mbta: snapshot.source.name === 'MassDOT / MBTA' });
     return { ...result, queries: trace.log() };
   },
-  search: ({ text }) => searchWaypoints(query, text)
+  search: ({ text }) => searchWaypoints(query, text),
+  network() {
+    for (const station of snapshot.stations) seedStation(station.id);
+    const trace = traced();
+    trace.run.step('Network elevator ranking');
+    const lifts = networkImpact(trace.run, snapshot.stations.map(station => station.id));
+    return { lifts, stations: new Set(lifts.map(row => row.station)).size, queries: trace.log() };
+  }
 };
 
 const requests = new Map();

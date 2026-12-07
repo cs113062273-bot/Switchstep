@@ -1,0 +1,279 @@
+{
+  "model": "qwen2.5:7b",
+  "seed": 20261210,
+  "questions": 100,
+  "stations": 49,
+  "composition": {
+    "reach1Yes": 16,
+    "reach1No": 16,
+    "reach2Yes": 8,
+    "reach2No": 8,
+    "critical": 12,
+    "repair": 20,
+    "essentialSome": 14,
+    "essentialNone": 6
+  },
+  "maxPathwaysPerStation": 260,
+  "conditions": {
+    "modelOnly": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "CPU only (13th Gen Intel(R) Core(TM) i5-13400F), num_gpu 0",
+      "mcpServer": null,
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 27,
+        "questions": 100
+      },
+      "reachability": {
+        "correct": 13,
+        "questions": 48,
+        "reachabilityCorrect": 23,
+        "reachable": {
+          "correct": 1,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 12,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 11,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 2,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 11,
+        "medianErrorSeconds": 147,
+        "p95ErrorSeconds": 406,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 9,
+        "questions": 20
+      },
+      "essentialLifts": {
+        "correct": 5,
+        "questions": 20,
+        "none": {
+          "correct": 5,
+          "questions": 6
+        },
+        "some": {
+          "correct": 0,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 20,
+      "unsupportedClaims": 12,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 4.45,
+      "p95Seconds": 10.7,
+      "failedRequests": 0
+    },
+    "rawData": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "CPU only (13th Gen Intel(R) Core(TM) i5-13400F), num_gpu 0",
+      "mcpServer": null,
+      "ollamaRetries": 24,
+      "all": {
+        "correct": 23,
+        "questions": 100
+      },
+      "reachability": {
+        "correct": 6,
+        "questions": 48,
+        "reachabilityCorrect": 12,
+        "reachable": {
+          "correct": 0,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 6,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 4,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 2,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 6,
+        "medianErrorSeconds": 149.5,
+        "p95ErrorSeconds": 334,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 5,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 8,
+        "questions": 20
+      },
+      "essentialLifts": {
+        "correct": 4,
+        "questions": 20,
+        "none": {
+          "correct": 0,
+          "questions": 6
+        },
+        "some": {
+          "correct": 4,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 23,
+      "unsupportedClaims": 10,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 58.7,
+      "p95Seconds": 155.5,
+      "failedRequests": 1
+    },
+    "toolsV1": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "CPU only (13th Gen Intel(R) Core(TM) i5-13400F), num_gpu 0",
+      "mcpServer": "scripts/mcp.mjs at commit 334ee0d",
+      "ollamaRetries": 17,
+      "all": {
+        "correct": 31,
+        "questions": 100
+      },
+      "reachability": {
+        "correct": 7,
+        "questions": 48,
+        "reachabilityCorrect": 15,
+        "reachable": {
+          "correct": 4,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 3,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 6,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 1,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 12,
+        "medianErrorSeconds": 40.5,
+        "p95ErrorSeconds": 189,
+        "exact": 3
+      },
+      "criticalLift": {
+        "correct": 11,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 7,
+        "questions": 20
+      },
+      "essentialLifts": {
+        "correct": 6,
+        "questions": 20,
+        "none": {
+          "correct": 2,
+          "questions": 6
+        },
+        "some": {
+          "correct": 4,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 21,
+      "unsupportedClaims": 15,
+      "toolCalls": 595,
+      "toolErrors": 351,
+      "medianSeconds": 58.5,
+      "p95Seconds": 175.2,
+      "failedRequests": 0
+    },
+    "toolsV2": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "CPU only (13th Gen Intel(R) Core(TM) i5-13400F), num_gpu 0",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 35,
+      "all": {
+        "correct": 55,
+        "questions": 100
+      },
+      "reachability": {
+        "correct": 23,
+        "questions": 48,
+        "reachabilityCorrect": 23,
+        "reachable": {
+          "correct": 17,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 6,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 18,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 5,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 17,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 6,
+        "exact": 16
+      },
+      "criticalLift": {
+        "correct": 11,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 12,
+        "questions": 20
+      },
+      "essentialLifts": {
+        "correct": 9,
+        "questions": 20,
+        "none": {
+          "correct": 3,
+          "questions": 6
+        },
+        "some": {
+          "correct": 6,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 6,
+      "unsupportedClaims": 22,
+      "toolCalls": 285,
+      "toolErrors": 91,
+      "medianSeconds": 30.35,
+      "p95Seconds": 101,
+      "failedRequests": 3
+    }
+  }
+}

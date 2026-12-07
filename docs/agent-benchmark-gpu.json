@@ -1,0 +1,544 @@
+{
+  "model": "qwen2.5:7b",
+  "seed": 20261210,
+  "questions": 100,
+  "stations": 49,
+  "composition": {
+    "reach1Yes": 16,
+    "reach1No": 16,
+    "reach2Yes": 8,
+    "reach2No": 8,
+    "critical": 12,
+    "repair": 20,
+    "essentialSome": 14,
+    "essentialNone": 6
+  },
+  "maxPathwaysPerStation": 260,
+  "conditions": {
+    "modelOnly": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": null,
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 28,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 28,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 12,
+        "questions": 48,
+        "reachabilityCorrect": 22,
+        "reachable": {
+          "correct": 1,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 11,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 10,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 2,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 11,
+        "medianErrorSeconds": 117,
+        "p95ErrorSeconds": 406,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 10,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 6,
+        "questions": 20,
+        "none": {
+          "correct": 6,
+          "questions": 6
+        },
+        "some": {
+          "correct": 0,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 20,
+      "unsupportedClaims": 11,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 0.3,
+      "p95Seconds": 0.7,
+      "failedRequests": 0
+    },
+    "rawData": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": null,
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 21,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 21,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 4,
+        "questions": 48,
+        "reachabilityCorrect": 11,
+        "reachable": {
+          "correct": 0,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 4,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 2,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 2,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 7,
+        "medianErrorSeconds": 113,
+        "p95ErrorSeconds": 302,
+        "exact": 0
+      },
+      "criticalLift": {
+        "correct": 5,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 8,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 4,
+        "questions": 20,
+        "none": {
+          "correct": 0,
+          "questions": 6
+        },
+        "some": {
+          "correct": 4,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 21,
+      "unsupportedClaims": 11,
+      "toolCalls": 0,
+      "toolErrors": 0,
+      "medianSeconds": 1,
+      "p95Seconds": 2.5,
+      "failedRequests": 0
+    },
+    "toolsV1": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs at commit 334ee0d",
+      "ollamaRetries": 2,
+      "all": {
+        "correct": 33,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 33,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 5,
+        "questions": 48,
+        "reachabilityCorrect": 16,
+        "reachable": {
+          "correct": 3,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 2,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 4,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 1,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 14,
+        "medianErrorSeconds": 40,
+        "p95ErrorSeconds": 189,
+        "exact": 1
+      },
+      "criticalLift": {
+        "correct": 12,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 9,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 7,
+        "questions": 20,
+        "none": {
+          "correct": 3,
+          "questions": 6
+        },
+        "some": {
+          "correct": 4,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 9,
+      "unsupportedClaims": 20,
+      "toolCalls": 557,
+      "toolErrors": 316,
+      "medianSeconds": 2.7,
+      "p95Seconds": 7.5,
+      "failedRequests": 0
+    },
+    "toolsV2": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs at commit e830ddd",
+      "ollamaRetries": 3,
+      "all": {
+        "correct": 49,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 49,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 20,
+        "questions": 48,
+        "reachabilityCorrect": 20,
+        "reachable": {
+          "correct": 17,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 3,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 14,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 6,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 17,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 8,
+        "exact": 16
+      },
+      "criticalLift": {
+        "correct": 12,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 10,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 7,
+        "questions": 20,
+        "none": {
+          "correct": 2,
+          "questions": 6
+        },
+        "some": {
+          "correct": 5,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 9,
+      "unsupportedClaims": 24,
+      "toolCalls": 245,
+      "toolErrors": 101,
+      "medianSeconds": 1.45,
+      "p95Seconds": 5.2,
+      "failedRequests": 6
+    },
+    "toolsSchema": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 1,
+      "all": {
+        "correct": 62,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 62,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 38,
+        "questions": 48,
+        "reachabilityCorrect": 38,
+        "reachable": {
+          "correct": 19,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 19,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 24,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 14,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 19,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 10,
+        "exact": 17
+      },
+      "criticalLift": {
+        "correct": 11,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 8,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 5,
+        "questions": 20,
+        "none": {
+          "correct": 2,
+          "questions": 6
+        },
+        "some": {
+          "correct": 3,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 12,
+      "unsupportedClaims": 6,
+      "toolCalls": 262,
+      "toolErrors": 105,
+      "medianSeconds": 1.4,
+      "p95Seconds": 3.4,
+      "failedRequests": 10
+    },
+    "toolsRepair": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 1,
+      "all": {
+        "correct": 64,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 64,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 38,
+        "questions": 48,
+        "reachabilityCorrect": 41,
+        "reachable": {
+          "correct": 17,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 21,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 23,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 15,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 20,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 129,
+        "exact": 14
+      },
+      "criticalLift": {
+        "correct": 10,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 10,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 6,
+        "questions": 20,
+        "none": {
+          "correct": 3,
+          "questions": 6
+        },
+        "some": {
+          "correct": 3,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 13,
+      "unsupportedClaims": 8,
+      "toolCalls": 269,
+      "toolErrors": 111,
+      "medianSeconds": 1.6,
+      "p95Seconds": 3.7,
+      "failedRequests": 10
+    },
+    "toolsV3": {
+      "complete": true,
+      "rows": 100,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs",
+      "ollamaRetries": 0,
+      "all": {
+        "correct": 76,
+        "questions": 100
+      },
+      "strict": {
+        "correct": 76,
+        "questions": 100,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 37,
+        "questions": 48,
+        "reachabilityCorrect": 39,
+        "reachable": {
+          "correct": 17,
+          "questions": 24
+        },
+        "unreachable": {
+          "correct": 20,
+          "questions": 24
+        },
+        "oneLiftClosed": {
+          "correct": 22,
+          "questions": 32
+        },
+        "twoLiftsClosed": {
+          "correct": 15,
+          "questions": 16
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 19,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 113,
+        "exact": 15
+      },
+      "criticalLift": {
+        "correct": 6,
+        "questions": 12
+      },
+      "repairChoice": {
+        "correct": 17,
+        "questions": 20
+      },
+      "repairSet": {
+        "correct": 0,
+        "questions": 0
+      },
+      "byStructure": {},
+      "essentialLifts": {
+        "correct": 16,
+        "questions": 20,
+        "none": {
+          "correct": 6,
+          "questions": 6
+        },
+        "some": {
+          "correct": 10,
+          "questions": 14
+        }
+      },
+      "noFinalAnswer": 14,
+      "unsupportedClaims": 3,
+      "toolCalls": 286,
+      "toolErrors": 131,
+      "medianSeconds": 1.6,
+      "p95Seconds": 5.5,
+      "failedRequests": 7
+    }
+  }
+}

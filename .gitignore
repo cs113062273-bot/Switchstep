@@ -4,3 +4,5 @@ dist/
 *.rl.wal
 *.zip
 artifacts/
+scripts/.mcp-*.mjs
+.*.tmp.mjs

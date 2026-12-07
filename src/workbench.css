@@ -206,7 +206,9 @@
 
 .impact-workspace { display: grid; grid-template-columns: minmax(214px, 23%) minmax(0, 1fr); gap: 20px }
 .lift-ranking { min-width: 0; border-right: 1px solid var(--rule); padding: 0 14px 0 0 }
-.lift-ranking h2 { margin-bottom: 7px; font-size: 18px }
+.lift-ranking h2 { margin-bottom: 0; font-size: 18px }
+.lift-ranking-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px }
+.network-note { margin: 0 0 6px; color: var(--muted); font-size: 12px }
 .lift-ranking button {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-items: baseline; gap: 2px 6px;
   margin: 0; padding: 7px 7px 7px 9px; background: none; border: none; border-bottom: 1px solid var(--rule);
@@ -317,3 +319,4 @@
 }
 #lift-peek .toggle-lift:hover, .impact-wide-stats .toggle-lift:hover { background: #fdf0ee; text-decoration: none }
 .impact-wide-stats .toggle-lift { margin-inline-start: auto }
+.network-note + .lift-ranking-list { max-height: max(360px, calc(100vh - 300px)); overflow-y: auto }

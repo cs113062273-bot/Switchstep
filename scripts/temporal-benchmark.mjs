@@ -3,6 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { networkData } from '../src/graph.js';
 import { bostonTime, buildNetwork, planTimetable } from '../src/timetable.js';
+import { recoveryAnalysis } from '../src/recovery.js';
+import { ANY_EXIT } from '../src/routing.js';
 import { nativeGraph } from './native.mjs';
 
 const read = async path => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
@@ -106,6 +108,9 @@ const seeded = reference.recorded.map(recorded => {
 });
 const cases = [];
 let staticPlans = 0;
+const productMs = [];
+const productMismatches = [];
+let productInvalid = 0;
 for (const { notice, station, recorded } of seeded) {
   const { date, previous, seconds } = bostonTime(notice.start);
   const base = buildNetwork(networkData(query, date, previous, notice.start, station.id, [], .9));
@@ -134,8 +139,35 @@ for (const { notice, station, recorded } of seeded) {
     for (const reached of [freeze, recheck, stationOnly]) {
       if (reached.seconds != null) assert(oracle && oracle.seconds <= reached.seconds);
     }
+    // The shipped product path: Relate store -> recoveryAnalysis, which the
+    // browser worker and MCP server both call. It must reproduce this
+    // reference replay, which reads walks and notices from the raw JSON.
+    const t = performance.now();
+    const product = recoveryAnalysis(query, { id: station.id, from: expected.origin, to: ANY_EXIT, entry: notice.entry,
+      closed: recorded.closedAtOrigin, rail: true });
+    productMs.push(performance.now() - t);
+    const productRail = product.recovery.options.find(option => option.kind === 'rail' && !option.followsAdvisory) ||
+      product.recovery.options.find(option => option.kind === 'rail');
+    const productRecheck = product.recovery.recheck;
+    if ((productRail?.route.seconds ?? null) !== (frozenPlan?.seconds ?? null) || productRecheck?.seconds !== recheck.seconds) {
+      productMismatches.push({ entry: notice.entry, origin: expected.origin, rail: productRail?.route.seconds ?? null,
+        frozen: frozenPlan?.seconds ?? null, recheck: productRecheck?.seconds ?? null, reference: recheck.seconds });
+    }
+    if (productRecheck?.seconds != null) {
+      // The returned itinerary must be contiguous in time and place, and never
+      // enter a lift while the archive or a lasting closure has it closed.
+      let at = productRecheck.departure, point = expected.origin;
+      for (const step of productRecheck.edges) {
+        if (step.from !== point || step.start < at || (step.type === 'wait' && step.start !== at)) { productInvalid++; break; }
+        if (step.type === 'walk' && step.liftKey && observedAt(step.start).has(step.liftKey)) { productInvalid++; break; }
+        at = step.end;
+        point = step.to;
+      }
+      if (point !== productRecheck.end || at !== productRecheck.arrival) productInvalid++;
+    }
     cases.push({ entry: notice.entry, station: station.name, origin: expected.origin,
-      frozenPlan: frozenPlan?.seconds ?? null, freeze, recheck, stationOnly, oracle: oracle?.seconds ?? null });
+      frozenPlan: frozenPlan?.seconds ?? null, freeze, recheck, stationOnly, oracle: oracle?.seconds ?? null,
+      productOptions: product.recovery.options.map(option => ({ kind: option.kind, seconds: option.route.seconds, waiting: option.waitingSeconds ?? 0 })) });
   }
 }
 assert.equal(cases.length, reference.totals.platformWindowsWithoutExit);
@@ -155,6 +187,9 @@ const report = {
   recheckOnlyArrivals: cases.filter(row => row.freeze.seconds == null && row.recheck.seconds != null).length,
   newArrivalsAlsoReachableWithStationOnly: cases.filter(row =>
     row.freeze.seconds == null && row.recheck.seconds != null && row.stationOnly.seconds != null).length,
+  product: { cases: productMs.length, mismatches: productMismatches, invalidItineraries: productInvalid,
+    medianMs: Number([...productMs].sort((a, b) => a - b)[Math.floor(productMs.length / 2)].toFixed(1)),
+    maxMs: Number(Math.max(...productMs).toFixed(1)) },
   recheckFasterForSharedArrivals: cases.filter(row => row.freeze.seconds != null && row.recheck.seconds != null &&
     row.recheck.seconds < row.freeze.seconds).length,
   cases
@@ -162,3 +197,4 @@ const report = {
 const output = process.argv[2] || new URL('../docs/temporal-benchmark.json', import.meta.url);
 await writeFile(output, JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({ ...report, cases: undefined }, null, 2));
+assert.equal(productMismatches.length + productInvalid, 0, 'The shipped recovery analysis disagrees with the reference replay');

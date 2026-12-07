@@ -15,7 +15,8 @@ const tabs = ['Station', 'Recovery', 'Risk analysis', 'Impact', 'Evidence'];
 const cases = [
   ['Surprise elevator failure', 'South Station'], ['Station reroute', 'Downtown Crossing'],
   ['Multiple elevator closures', 'Government Center'], ['Historical elevator outage', 'South Station'],
-  ['Rail turnback recovery', 'Revere Beach'], ['Conflicting accessibility records', 'Copley']
+  ['Rail turnback recovery', 'Revere Beach'], ['Conflicting accessibility records', 'Copley'],
+  ['Wait for a reopened lift', 'Community College']
 ];
 
 function watch(page) {
@@ -99,7 +100,7 @@ try {
     assert.equal(await page.locator('[data-case]:visible').count(), 0);
     await shot('01-station');
     await examples.click();
-    assert.equal(await page.locator('#examples-dialog [data-case]:visible').count(), 6);
+    assert.equal(await page.locator('#examples-dialog [data-case]:visible').count(), cases.length);
     assert.match(await page.locator('#examples-dialog').innerText(), /Simulated disruptions[\s\S]*Recorded MBTA incidents[\s\S]*South Station · Nov 28 · #926/);
     await shot('00-examples');
     await page.keyboard.press('Escape');
@@ -204,19 +205,27 @@ try {
     await ready();
     assert.equal(await page.locator('#station-title').innerText(), 'Aquarium');
     assert.equal(await activeTab(), 'Risk analysis');
-    assert.match(await page.locator('.risk-selection').innerText(), /Only mapped route[\s\S]*2m 48s[\s\S]*No path/);
+    assert.match(await page.locator('.risk-selection').innerText(), /Only mapped route[\s\S]*2m 32s[\s\S]*No path/);
     assert.equal(await page.locator('.frontier-chart:visible').count(), 0);
     await shot('08-aquarium-risk');
+    // Suggestions keep the current station, recent stations and hubs.
+    await page.locator('#station-picker').click();
+    const suggested = page.getByRole('group', { name: 'Suggested stations' });
+    await suggested.getByRole('option', { name: 'Aquarium Current station', exact: true }).waitFor();
+    assert(await suggested.getByRole('option', { name: 'South Station Open station', exact: true }).isVisible());
+    assert.equal(await page.locator('#find-results [data-hit]').count(), 65);
+    assert.equal(await page.locator('#find-status').innerText(), '65 stations · or search above');
+    await page.keyboard.press('Escape');
+    await page.locator('#find-dialog').waitFor({ state: 'hidden' });
     await go('Station');
-    await page.locator('#route-schematic').waitFor();
-    assert.match(await page.locator('#route-schematic').innerText(), /2m 48s[\s\S]*#915[\s\S]*#914[\s\S]*Bowdoin/);
-    assert(await page.locator('#camera-tools').isHidden());
-    assert(await page.locator('#floor-tools').isHidden());
+    // GTFS gives Aquarium's lift landings no coordinates, so the 3D model is
+    // laid out from GTFS levels and pathway lengths and says so.
+    await page.locator('#scene-stage[data-layout="topology"]').waitFor();
+    assert(await canvas.isVisible());
+    assert.match(await page.locator('#legend .legend-footer').innerText(), /GTFS maps no positions here/);
+    assert(await page.locator('.shaft-marker', { hasText: '#915' }).first().isVisible());
+    assert.equal(await page.locator('#scene-stage').getAttribute('data-scenery'), 'schematic');
     await shot('08-aquarium-route');
-    await go('Risk analysis');
-    await page.getByRole('button', { name: 'Show 3D', exact: true }).click();
-    assert.match(await page.locator('#scene-empty').innerText(), /geometry is incomplete/);
-    await page.getByRole('button', { name: 'Hide 3D', exact: true }).click();
     await go('Recovery');
     assert.match(await page.locator('[data-option="1"]').innerText(), /Street connection unknown[\s\S]*Walk/);
     await page.locator('[data-option="1"]').click();
@@ -282,6 +291,32 @@ try {
     await choose(5);
     await choose(4);
     await shot('13-revere-rail', true);
+
+    // Archived replay where only waiting with per-minute status checks works.
+    await choose(6);
+    assert.equal(await activeTab(), 'Recovery');
+    await page.locator('.wait-leg').waitFor();
+    assert.match(await page.locator('#options-view').innerText(), /Wait and replan[\s\S]*72m 00s[\s\S]*Wait until #933 reopens[\s\S]*7:58 AM/);
+    assert.match(await page.locator('#summary').innerText(), /72m 00s[\s\S]*#933 back at 7:58 AM ET/);
+    await shot('14-wait-replan');
+    await go('Evidence');
+    const waitRuns = page.locator('.query-runs td:first-child', { hasText: 'Wait and replan with lift status checked each minute' });
+    assert(await waitRuns.count() >= 2, 'Evidence lists each Relate call behind the wait-and-replan replay');
+    assert(await page.locator('.query-runs td:first-child', { hasText: 'Scheduled rail turnback' }).count() >= 1);
+
+    // Network-wide elevator ranking computed from Relate, and opening a ranked lift.
+    await go('Impact');
+    await page.locator('[data-lift-scope="network"]').click();
+    await page.locator('[data-network-lift="place-north|910"]').waitFor({ timeout: 30_000 });
+    assert.match(await page.locator('.network-note').innerText(), /^67 of 199 elevators alone strand a platform$/);
+    await page.locator('[data-network-lift="place-north|910"]').click();
+    await page.waitForFunction(() => document.querySelector('#station-title')?.textContent === 'North Station');
+    await ready();
+    assert.equal(await page.locator('[data-network-lift][aria-pressed="true"]').getAttribute('data-network-lift'), 'place-north|910');
+    assert.match(await page.locator('.connectivity-section').innerText(), /If #910[\s\S]*14 entrance → platform connections lost/);
+    await shot('15-network-ranking');
+    await page.locator('[data-lift-scope="station"]').click();
+    await go('Evidence');
 
     if (width === 1366) {
       for (let index = 0; index < cases.length; index++) {
@@ -396,16 +431,31 @@ try {
       assert.equal(await activeTab(), 'Impact');
       await go('Station');
       await page.locator('#station-picker').click();
-      await search.fill('Andrew');
-      await page.getByRole('option', { name: 'Andrew Open station', exact: true }).click();
+      await search.fill('Stony Brook');
+      await page.getByRole('option', { name: 'Stony Brook Open station', exact: true }).click();
       await ready();
-      await page.locator('#route-schematic').waitFor();
-      assert.match(await page.locator('#route-schematic').innerText(), /2m 44s[\s\S]*Alewife/);
-      await shot('17-andrew-route');
-      await page.getByRole('button', { name: 'Replay elevator failure', exact: true }).click();
+      await page.locator('.endpoint-marker.end').waitFor();
+      assert.equal(await page.locator('.endpoint-marker.end').innerText(), 'End · Forest Hills');
+      assert.match(await page.locator('#summary').innerText(), /1m 55s/);
+      await shot('17-stony-brook-route');
+      await page.getByRole('button', { name: 'Simulate elevator failure', exact: true }).click();
       await page.locator('[data-replay-step="outage"]').click();
-      assert.match(await page.locator('#route-schematic').innerText(), /Elevator unavailable/);
-      await shot('18-andrew-outage');
+      await page.locator('.outage-marker.outage-now').waitFor();
+      await shot('18-stony-brook-outage');
+      // Assembly #716: no way around it inside the station, so the replay
+      // turns back to the street and re-enters at Revolution Dr.
+      await page.locator('#station-picker').click();
+      await search.fill('Assembly');
+      await page.getByRole('option', { name: 'Assembly Open station', exact: true }).click();
+      await ready();
+      await page.getByRole('button', { name: 'Simulate elevator failure', exact: true }).click();
+      await page.locator('[data-replay-step="detour"]').click();
+      assert.match(await page.locator('#replay-board').innerText(), /Turn back to the street[\s\S]*Foley St/);
+      await page.locator('[data-replay-step="backup"]').click();
+      assert.match(await page.locator('#replay-board').innerText(), /Re-enter at another entrance[\s\S]*Revolution Dr/);
+      assert.match(await page.locator('#summary').innerText(), /Enter at Revolution Dr[\s\S]*Other entrance[\s\S]*2m 08s/);
+      assert.equal(await page.locator('.endpoint-marker', { hasText: 'Other entrance' }).innerText(), 'Other entrance · Revolution Dr');
+      await shot('19-assembly-other-entrance');
     }
     await page.close();
   }
