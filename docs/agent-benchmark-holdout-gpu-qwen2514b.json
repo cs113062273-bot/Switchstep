@@ -207,6 +207,102 @@
       "medianSeconds": 3.3499999999999996,
       "p95Seconds": 28.3,
       "failedRequests": 0
+    },
+    "toolsV5": {
+      "complete": true,
+      "rows": 64,
+      "hardware": "GPU via Ollama",
+      "mcpServer": "scripts/mcp.mjs at commit ba1505a",
+      "ollamaRetries": 2,
+      "all": {
+        "correct": 54,
+        "questions": 64
+      },
+      "strict": {
+        "correct": 54,
+        "questions": 64,
+        "bodyContradictions": []
+      },
+      "reachability": {
+        "correct": 30,
+        "questions": 36,
+        "reachabilityCorrect": 31,
+        "reachable": {
+          "correct": 10,
+          "questions": 14
+        },
+        "unreachable": {
+          "correct": 20,
+          "questions": 22
+        },
+        "oneLiftClosed": {
+          "correct": 23,
+          "questions": 27
+        },
+        "twoLiftsClosed": {
+          "correct": 0,
+          "questions": 0
+        }
+      },
+      "travelTime": {
+        "answeredReachable": 11,
+        "medianErrorSeconds": 0,
+        "p95ErrorSeconds": 100,
+        "exact": 9
+      },
+      "criticalLift": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairChoice": {
+        "correct": 0,
+        "questions": 0
+      },
+      "repairSet": {
+        "correct": 16,
+        "questions": 16
+      },
+      "byGroup": {
+        "no repair helps": {
+          "correct": 4,
+          "questions": 4
+        },
+        "leave station": {
+          "correct": 19,
+          "questions": 23
+        },
+        "essential lifts, leaving": {
+          "correct": 8,
+          "questions": 12
+        },
+        "which closed lifts restore": {
+          "correct": 16,
+          "questions": 16
+        },
+        "three closures": {
+          "correct": 7,
+          "questions": 9
+        }
+      },
+      "essentialLifts": {
+        "correct": 8,
+        "questions": 12,
+        "none": {
+          "correct": 3,
+          "questions": 4
+        },
+        "some": {
+          "correct": 5,
+          "questions": 8
+        }
+      },
+      "noFinalAnswer": 3,
+      "unsupportedClaims": 3,
+      "toolCalls": 433,
+      "toolErrors": 147,
+      "medianSeconds": 3.45,
+      "p95Seconds": 56.7,
+      "failedRequests": 0
     }
   }
 }

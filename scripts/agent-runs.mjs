@@ -1,14 +1,14 @@
 // Picks recorded agent runs for the app's Agent runs view and re-runs every
 // graph decision in them against the native Relate store. The browser re-runs
 // the same decisions with Relate WASM when the view opens.
-//   node scripts/agent-runs.mjs [model suffix, default qwen2514b] [arm, default toolsV4]
+//   node scripts/agent-runs.mjs [model suffix, default qwen3635ba3b] [arm, default toolsV5]
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DECIDED, decide, recordedDecision } from '../src/agent-decisions.js';
 import { getStation } from '../src/graph.js';
 import { nativeGraph } from './native.mjs';
 
-const [suffix = 'qwen2514b', arm = 'toolsV4'] = process.argv.slice(2);
+const [suffix = 'qwen3635ba3b', arm = 'toolsV5'] = process.argv.slice(2);
 const root = new URL('../', import.meta.url);
 const { query } = nativeGraph(fileURLToPath(new URL('store/mbta.rl', root)), true);
 const parse = text => { try { return JSON.parse(text); } catch { return null; } };

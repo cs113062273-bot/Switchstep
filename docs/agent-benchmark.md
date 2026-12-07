@@ -97,7 +97,7 @@ How these runs were made: 2026-12-07 12:09–12:49 (UTC+8), one condition after 
 
 ## Larger model (2026-12-07, GPU): qwen2.5:14b
 
-The current tools were run again with `qwen2.5:14b` in place of `qwen2.5:7b`: same questions, prompts, seed, temperature and scoring. A larger model is expected to do better. The benchmark uses these two sizes and stops there.
+The current tools were run again with `qwen2.5:14b` in place of `qwen2.5:7b`: same questions, prompts, seed, temperature and scoring. A larger model is expected to do better. All three sizes, including Qwen3.6-35B-A3B, are compared on one tool version in [Three model sizes on the same tools](#three-model-sizes-on-the-same-tools-2026-12-08-gpu).
 
 | Original 100, current tools | qwen2.5:7b | **qwen2.5:14b** |
 |---|---:|---:|
@@ -196,6 +196,45 @@ What the numbers show:
 
 How these runs were made: 2026-12-07 (UTC+8), qwen2.5:14b on the GPU with the settings of the larger-model run, one condition after another, finishing at 22:21 (V4 original), 22:31 (V4 holdout), 22:42 and 22:56 (first fresh set, V4 then V3), 23:07 and 23:17 (second fresh set, V5 then V4). Each version runs the server of its own commit. Ollama runner stops were retried, not scored (5 in V4's first fresh run, 1 in each second-fresh run); every question got a reply from the model.
 
+## Three model sizes on the same tools (2026-12-08, GPU)
+
+The latest tools (toolsV5) were run with three local models: `qwen2.5:7b`, `qwen2.5:14b` and `qwen3.6:35b-a3b` (a 35B mixture-of-experts model with 3B active parameters, run without its thinking mode). Same questions, prompts, seed, temperature, reply budget and scoring as every run above.
+
+| Original 100, toolsV5 | qwen2.5:7b | qwen2.5:14b | **qwen3.6:35b-a3b** |
+|---|---:|---:|---:|
+| **All questions** | 86 | 93 | **100** |
+| Blocked trips answered "no" (of 24) | 23 | 23 | **24** |
+| · claimed a route anyway | 0 | 1 | 0 |
+| Reachable trips, right time (of 24) | 22 | 24 | **24** |
+| Critical elevator (of 12) | 4 | 9 | **12** |
+| Repair choice (of 20) | 19 | 18 | **20** |
+| Essential elevators (of 20) | 18 | 19 | **20** |
+| No final answer line | 13 | 5 | 0 |
+| Unsupported claims | 1 | 1 | 0 |
+| Tool calls (errors) | 177 (61) | 562 (224) | 200 (2) |
+| Median seconds per question | 1.0 | 3.1 | 4.9 |
+| **Model only, no tools** | 28 | 25 | 24 |
+
+| Holdout 64, toolsV5 | qwen2.5:7b | qwen2.5:14b | **qwen3.6:35b-a3b** |
+|---|---:|---:|---:|
+| **All questions** | 45 | 54 | **62** |
+| Blocked trips answered "no" (of 22) | 15 | 20 | **22** |
+| Reachable trips, right time (of 14) | 6 | 10 | **14** |
+| Leaving a station (of 23) | 10 | 19 | **23** |
+| Which closed lifts restore (of 16) | 16 | 16 | 15 |
+| Essential elevators, leaving (of 12) | 8 | 8 | 11 |
+| Tool calls (errors) | 98 (33) | 433 (147) | 145 (0) |
+
+What the numbers show:
+
+- **With the graph, the largest model answers all 100 original questions and 62 of 64 held out.** It never claims a route for a blocked trip, gives every reachable trip its exact time, and names the critical elevator in 12 of 12.
+- **Without the graph, the larger models do no better.** The three sizes score 28, 25 and 24 of 100 on their own; Qwen3.6 claims a route for 6 of 24 blocked trips and gives none of the 24 reachable trips the right time. The answers come from the graph, not from what the model knows.
+- **The larger model uses the tools better, not more.** Qwen3.6 makes about two calls per question with almost no errors (2 in 200, none in 145 held out); the 14B model makes 562 calls with 224 errors for 93.
+- **The two holdout misses are the model's reading of the question.** In #9 it took "South Station", the platform's name, as the station and searched South Station instead of Courthouse. In #20 it searched "Somerville Ave" without "(Elevator)" and used the other Somerville Ave elevator doorway; the tool answered that trip correctly.
+- **The critical-elevator weakness is a small-model one.** The 7B model names it in 4 of 12 and the 14B in 9 of 12 with these tools; Qwen3.6 in 12 of 12.
+
+How these runs were made: 2026-12-07 23:40 to 2026-12-08 00:50 (UTC+8), one after another on the RTX 4070 SUPER: Qwen3.6 with tools, model only and holdout, then 14B and 7B with tools on both sets. Qwen3.6-35B-A3B (Q4_K_M, 22 GB) does not fit in 12 GB, so 20 of its 41 layers ran on the GPU and the rest on the CPU (`SWITCHSTEP_NUM_GPU=20`). A first attempt with 18 layers left too little system memory and the Ollama runner stopped answering; it was discarded at question 14 and the run restarted from the beginning with 20 layers. Runner restarts were retried, not scored (3 in each Qwen3.6 run with tools, 0 to 3 in the others); every question got a reply from the model.
+
 ## First run (2026-12-06, CPU)
 
 
@@ -237,7 +276,7 @@ What the numbers show:
 
 ## Limits
 
-Two local model sizes (7B, and 14B for the current and later tools), one seed, 100 questions plus 64 held out and two fresh sets of 60 and 62. Each fresh set was run once per version; differences of one or two questions between versions are within what a different wording or seed could change. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
+Three local models (7B and 14B for every later tool version, 35B-A3B for toolsV5 only), one seed, 100 questions plus 64 held out and two fresh sets of 60 and 62. Each fresh set was run once per version; differences of one or two questions between versions are within what a different wording or seed could change. The current tools were designed after reading failures on the first evaluation's development set; these questions are new, but the tools' authors chose the question types. The model-only condition shows what an agent would say without the graph, not what a model ought to know. Times are modeled from GTFS pathways at 0.9 m/s, not measured.
 
 ## Files and reproduction
 
@@ -245,7 +284,7 @@ First run: raw replies, every tool call with its arguments, and per-question sco
 
 Second run: one file per condition and set in [agent-benchmark/](agent-benchmark/), named `<condition>-gpu.json` and `<condition>-holdout-gpu.json`, with full replies and the text of every tool result. Summaries: [agent-benchmark-gpu.json](agent-benchmark-gpu.json), [agent-benchmark-holdout-gpu.json](agent-benchmark-holdout-gpu.json).
 
-Larger model: the same files with `-qwen2514b` added, such as [toolsV3-gpu-qwen2514b.json](agent-benchmark/toolsV3-gpu-qwen2514b.json). Input reading: `toolsV4-*` and `toolsV5-*`, and the fresh sets `*-fresh20261208-*` and `*-fresh20261209-*`, with summaries [agent-benchmark-fresh20261208-gpu-qwen2514b.json](agent-benchmark-fresh20261208-gpu-qwen2514b.json) and [agent-benchmark-fresh20261209-gpu-qwen2514b.json](agent-benchmark-fresh20261209-gpu-qwen2514b.json).
+Larger model: the same files with `-qwen2514b` added, such as [toolsV3-gpu-qwen2514b.json](agent-benchmark/toolsV3-gpu-qwen2514b.json). Input reading: `toolsV4-*` and `toolsV5-*`, and the fresh sets `*-fresh20261208-*` and `*-fresh20261209-*`, with summaries [agent-benchmark-fresh20261208-gpu-qwen2514b.json](agent-benchmark-fresh20261208-gpu-qwen2514b.json) and [agent-benchmark-fresh20261209-gpu-qwen2514b.json](agent-benchmark-fresh20261209-gpu-qwen2514b.json). Three sizes: `toolsV5-gpu.json` (7B), `toolsV5-gpu-qwen2514b.json`, [toolsV5-gpu-qwen3635ba3b.json](agent-benchmark/toolsV5-gpu-qwen3635ba3b.json), the `-holdout-` files, and [modelOnly-gpu-qwen3635ba3b.json](agent-benchmark/modelOnly-gpu-qwen3635ba3b.json); summary [agent-benchmark-gpu-qwen3635ba3b.json](agent-benchmark-gpu-qwen3635ba3b.json).
 
 ```sh
 ollama pull qwen2.5:7b
@@ -259,6 +298,8 @@ SWITCHSTEP_GPU=1 node scripts/agent-benchmark.mjs --summary [--holdout]
 # larger model: same commands with SWITCHSTEP_MODEL (flash attention and q8_0 KV cache set on ollama serve)
 SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen2.5:14b node scripts/agent-benchmark.mjs --arm=toolsV3 [--holdout]
 SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen2.5:14b node scripts/agent-benchmark.mjs --arm=toolsV4 --fresh=20261208   # also toolsV3; toolsV5 and toolsV4 with --fresh=20261209
+# three sizes on toolsV5; Qwen3.6 is larger than 12 GB, so only 20 layers go to the GPU
+SWITCHSTEP_GPU=1 SWITCHSTEP_MODEL=qwen3.6:35b-a3b SWITCHSTEP_NUM_GPU=20 node scripts/agent-benchmark.mjs --arm=toolsV5 [--holdout]   # also modelOnly
 node scripts/agent-benchmark.mjs --tools-check [--holdout]                  # tools against the oracle, no model
 ```
 
