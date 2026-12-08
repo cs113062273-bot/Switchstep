@@ -1,0 +1,255 @@
+// The live journey is written into the Relate graph next to the station it
+// runs through:
+//   (:Journey)-[:AT|STARTED_AT|HEADS_TO]->(:Point)
+//   (:Journey)-[:WALKED {order}]->(:Leg), -[:PLANS {order}]->(:Leg)
+//   (:Journey)-[:REPORTED]->(:JourneyEvent) for every change of knowledge, in order:
+//     (:JourneyEvent:FailureEvent)-[:CLOSES]->(:Lift)
+//     (:JourneyEvent:RepairEvent)-[:REOPENS]->(:Lift), (:FailureEvent)-[:RESOLVED_BY]->(:RepairEvent)
+//     (:JourneyEvent:DestinationChange)-[:TO]->(:Point), (:JourneyEvent:PlanChoice)
+//     each -[:AT_PLACE]->(:Point) and -[:NEXT]-> the following event,
+//     with the remaining time just before and after it.
+// The context graph is then read back with Cypher: the events, each elevator
+// out (or the one inspected), the pathways that need it, the places they
+// join, the platforms and entrances that lose some or all step-free access,
+// the routes that call at those platforms, and the recorded notices.
+import { ANY_EXIT, endpoints } from './routing.js';
+
+export const JOURNEY_ID = 'live';
+const CHANGES = ['fail', 'reopen', 'retarget', 'choose'];
+
+export function writeJourney(query, state, plan, id = JOURNEY_ID) {
+  const key = point => `${state.station}/${point}`;
+  query(`MATCH (j:Journey {id:$id}) OPTIONAL MATCH (j)-[:REPORTED]->(e:JourneyEvent) DETACH DELETE j, e`, { id });
+  query(`MATCH (p:Point {key:$position}), (o:Point {key:$origin})
+    CREATE (j:Journey {id:$id, station:$station, elapsed:$elapsed, choice:$choice, arrived:$arrived})-[:AT]->(p)
+    CREATE (j)-[:STARTED_AT]->(o)`, {
+    id, station: state.station, elapsed: state.elapsed, choice: state.choice, arrived: state.arrived,
+    position: key(state.position), origin: key(state.origin)
+  });
+  if (state.to !== ANY_EXIT) {
+    query('MATCH (j:Journey {id:$id}), (p:Point {key:$to}) CREATE (j)-[:HEADS_TO]->(p)', { id, to: key(state.to) });
+  }
+  const legs = (type, edges) => edges.length && query(`UNWIND $rows AS x
+    MATCH (j:Journey {id:$id}), (l:Leg {key:x.key}) CREATE (j)-[:${type} {order:x.order}]->(l)`,
+  { id, rows: edges.map((edge, order) => ({ key: key(edge.id), order })) });
+  legs('WALKED', state.walked);
+  legs('PLANS', plan?.route?.edges || []);
+  const changes = state.events.filter(item => CHANGES.includes(item.kind));
+  const row = item => ({
+    seq: item.seq, at: item.at, place: key(item.position), lift: item.lift ? key(item.lift) : null,
+    discovered: !!item.discovered, source: item.source || 'journey', resolves: item.resolves ?? null,
+    before: item.remainingBefore ?? null, after: item.remainingAfter ?? null, worstAfter: item.worstAfter ?? null,
+    choice: item.choice || null, to: item.to && item.to !== ANY_EXIT ? key(item.to) : null
+  });
+  const create = (kind, statement) => {
+    const rows = changes.filter(item => item.kind === kind).map(row);
+    if (rows.length) query(`UNWIND $rows AS x MATCH (j:Journey {id:$id}), (p:Point {key:x.place}) ${statement}`, { id, rows });
+  };
+  const props = 'seq:x.seq, at:x.at, before:x.before, after:x.after, worstAfter:x.worstAfter';
+  create('fail', `MATCH (f:Lift {key:x.lift})
+    CREATE (j)-[:REPORTED]->(e:JourneyEvent:FailureEvent {${props}, kind:'fail', discovered:x.discovered, source:x.source})-[:CLOSES]->(f)
+    CREATE (e)-[:AT_PLACE]->(p)`);
+  create('reopen', `MATCH (f:Lift {key:x.lift})
+    CREATE (j)-[:REPORTED]->(e:JourneyEvent:RepairEvent {${props}, kind:'reopen', resolves:x.resolves})-[:REOPENS]->(f)
+    CREATE (e)-[:AT_PLACE]->(p)`);
+  create('retarget', `CREATE (j)-[:REPORTED]->(e:JourneyEvent:DestinationChange {${props}, kind:'retarget'})
+    CREATE (e)-[:AT_PLACE]->(p)
+    WITH e, x MATCH (t:Point {key:coalesce(x.to, '')}) CREATE (e)-[:TO]->(t)`);
+  create('choose', `CREATE (j)-[:REPORTED]->(e:JourneyEvent:PlanChoice {${props}, kind:'choose', choice:x.choice})
+    CREATE (e)-[:AT_PLACE]->(p)`);
+  const resolved = changes.filter(item => item.kind === 'reopen' && item.resolves != null);
+  if (resolved.length) {
+    query(`UNWIND $rows AS x MATCH (j:Journey {id:$id})-[:REPORTED]->(a:FailureEvent {seq:x.cause}), (j)-[:REPORTED]->(b:RepairEvent {seq:x.seq})
+      CREATE (a)-[:RESOLVED_BY]->(b)`, { id, rows: resolved.map(item => ({ cause: item.resolves, seq: item.seq })) });
+  }
+  const pairs = changes.slice(1).map((item, index) => ({ a: changes[index].seq, b: item.seq }));
+  if (pairs.length) {
+    query(`UNWIND $rows AS x MATCH (j:Journey {id:$id})-[:REPORTED]->(a:JourneyEvent {seq:x.a}), (j)-[:REPORTED]->(b:JourneyEvent {seq:x.b})
+      CREATE (a)-[:NEXT]->(b)`, { id, rows: pairs });
+  }
+}
+
+const eventsCypher = `MATCH (j:Journey {id:$id})-[:REPORTED]->(e:JourneyEvent)
+OPTIONAL MATCH (e)-[:CLOSES|REOPENS]->(f:Lift)
+OPTIONAL MATCH (e)-[:RESOLVED_BY]->(r:RepairEvent)
+OPTIONAL MATCH (e)-[:NEXT]->(n:JourneyEvent)
+OPTIONAL MATCH (e)-[:AT_PLACE]->(p:Point)
+OPTIONAL MATCH (e)-[:TO]->(t:Point)
+RETURN e.seq AS seq, e.kind AS kind, e.at AS at, e.discovered AS discovered, e.source AS source, e.before AS before,
+  e.after AS after, e.worstAfter AS worstAfter, e.choice AS choice, f.id AS lift, f.name AS name, r.seq AS resolvedBy,
+  n.seq AS next, p.id AS place, t.id AS to
+ORDER BY seq`;
+
+const chainCypher = `MATCH (s:Station {id:$station})-[:HAS_LIFT]->(f:Lift) WHERE f.id IN $lifts
+MATCH (a:Point)-[:DEPARTS]->(leg:Leg)-[:NEEDS]->(f)
+MATCH (leg)-[:ARRIVES]->(b:Point)
+OPTIONAL MATCH (j:Journey {id:$id})-[r:WALKED|PLANS]->(leg)
+RETURN f.id AS lift, f.name AS name, leg.id AS leg, a.id AS from, b.id AS to, collect(type(r)) AS uses
+ORDER BY lift, leg`;
+
+const servicesCypher = `MATCH (s:Station {id:$station})-[:HAS_POINT]->(p:Point) WHERE p.id IN $points AND p.kind = 'Platform'
+MATCH (sp:ServicePattern)-[:CALLS_AT]->(p)
+RETURN p.id AS platform, collect(DISTINCT sp.route) AS routes ORDER BY platform`;
+
+const servedCypher = `MATCH (s:Station {id:$station})-[:HAS_POINT]->(p:Point)<-[:CALLS_AT]-(:ServicePattern)
+RETURN count(DISTINCT p) AS platforms`;
+
+const historyCypher = `MATCH (s:Station {id:$station})-[:HAS_LIFT]->(f:Lift)<-[:CLOSES]-(n:LiftNotice) WHERE f.id IN $lifts
+RETURN f.id AS lift, count(n) AS notices`;
+
+// Step-free times between the station's entrances and platforms over the
+// open pathways: for each endpoint, the endpoints that reach it and that it
+// reaches, with the shortest time.
+function reach(graph, open) {
+  const places = endpoints(graph).map(point => point.id);
+  const forward = new Map();
+  for (const edge of graph.edges) {
+    if (!open(edge)) continue;
+    if (!forward.has(edge.from)) forward.set(edge.from, []);
+    forward.get(edge.from).push(edge);
+  }
+  const into = new Map(places.map(id => [id, new Map()]));
+  const out = new Map(places.map(id => [id, new Map()]));
+  for (const from of places) {
+    const distance = new Map([[from, 0]]);
+    const pending = new Set([from]);
+    while (pending.size) {
+      let here;
+      for (const node of pending) if (here === undefined || distance.get(node) < distance.get(here)) here = node;
+      pending.delete(here);
+      for (const edge of forward.get(here) || []) {
+        const time = distance.get(here) + edge.seconds;
+        if (time < (distance.get(edge.to) ?? Infinity)) { distance.set(edge.to, time); pending.add(edge.to); }
+      }
+    }
+    for (const to of places) if (to !== from && distance.has(to)) { out.get(from).set(to, distance.get(to)); into.get(to).set(from, distance.get(to)); }
+  }
+  return { places, into, out };
+}
+
+// A detour shorter than this is within walking-pace noise, not a loss.
+const SLOWER_SECONDS = 10;
+
+/**
+ * How one lift changes step-free access at each entrance and platform: with
+ * the lift working against out, every other journey closure unchanged. An
+ * endpoint loses everything ("cut-off"), every way in ("no-entry"), every way
+ * out ("no-exit"), only some connections ("partial", with the count lost out
+ * of those it had), or keeps them all but some take at least ten seconds
+ * longer ("slower", with the largest extra time and how many are slower).
+ */
+export function accessLoss(graph, lift) {
+  const before = reach(graph, edge => edge.facility === lift || !edge.closed);
+  const after = reach(graph, edge => edge.facility !== lift && !edge.closed);
+  const rows = [];
+  for (const id of before.places) {
+    const had = before.into.get(id).size + before.out.get(id).size;
+    const keeps = after.into.get(id).size + after.out.get(id).size;
+    if (keeps < had) {
+      const noEntry = before.into.get(id).size > 0 && after.into.get(id).size === 0;
+      const noExit = before.out.get(id).size > 0 && after.out.get(id).size === 0;
+      rows.push({ id, level: noEntry && noExit ? 'cut-off' : noEntry ? 'no-entry' : noExit ? 'no-exit' : 'partial', lost: had - keeps, had });
+      continue;
+    }
+    let delay = 0, slower = 0;
+    for (const side of ['into', 'out']) {
+      for (const [other, seconds] of before[side].get(id)) {
+        const extra = after[side].get(id).get(other) - seconds;
+        if (extra >= SLOWER_SECONDS) { slower++; delay = Math.max(delay, extra); }
+      }
+    }
+    if (slower) rows.push({ id, level: 'slower', lost: 0, had, slower, delay });
+  }
+  return rows;
+}
+
+/**
+ * Reads the context graph of the live journey from Relate. `graph` is the
+ * station with the journey's closures; `focus` is a lift being inspected,
+ * shown as what would follow if it failed too.
+ */
+export function contextGraph(query, graph, state, { focus = '', id = JOURNEY_ID } = {}) {
+  const events = query(eventsCypher, { id });
+  const out = state.closed;
+  const lifts = [...new Set([...out, ...(focus && !out.includes(focus) ? [focus] : [])])];
+  const resolvedLifts = [...new Set(events.filter(row => row.kind === 'reopen' && !out.includes(row.lift)).map(row => row.lift))];
+  const point = new Map(graph.points.map(item => [item.id, item]));
+  const nodes = new Map();
+  const links = [];
+  const add = (nodeId, node) => { if (!nodes.has(nodeId)) nodes.set(nodeId, { id: nodeId, ...node }); return nodes.get(nodeId); };
+  const link = (from, to, type) => links.push({ from, to, type });
+  const placeNode = end => add(`place:${end}`, { type: 'place', point: end, kind: point.get(end)?.kind || '', label: point.get(end)?.name || end });
+  add('journey', { type: 'journey', label: 'Your journey', elapsed: state.elapsed, position: state.position });
+  for (const row of events) {
+    add(`event:${row.seq}`, { type: 'event', kind: row.kind, seq: row.seq, at: row.at, lift: row.lift, discovered: !!row.discovered,
+      source: row.source, before: row.before, after: row.after, worstAfter: row.worstAfter, choice: row.choice, to: row.to,
+      place: row.place, resolved: row.resolvedBy != null });
+    link('journey', `event:${row.seq}`, 'REPORTED');
+    if (row.next != null) link(`event:${row.seq}`, `event:${row.next}`, 'NEXT');
+    if (row.resolvedBy != null) link(`event:${row.seq}`, `event:${row.resolvedBy}`, 'RESOLVED_BY');
+  }
+  const all = [...lifts, ...resolvedLifts];
+  if (!all.length) return { nodes: [...nodes.values()], links, lifts: [], events, routesKnown: null };
+  const chain = lifts.length ? query(chainCypher, { station: state.station, lifts, id }) : [];
+  const losses = new Map(lifts.map(lift => [lift, accessLoss(graph, lift)]));
+  const affected = new Set([...chain.flatMap(row => [row.from, row.to]), ...[...losses.values()].flat().map(row => row.id)]);
+  const services = query(servicesCypher, { station: state.station, points: [...affected] });
+  const routesKnown = query(servedCypher, { station: state.station })[0]?.platforms > 0;
+  const history = new Map(query(historyCypher, { station: state.station, lifts: all }).map(row => [row.lift, row.notices]));
+  const planned = new Set(state.events.filter(item => item.kind === 'fail').flatMap(item => item.planned || []));
+  const facts = [];
+  for (const lift of all) {
+    const failure = [...events].reverse().find(row => row.kind === 'fail' && row.lift === lift);
+    const repair = [...events].reverse().find(row => row.kind === 'reopen' && row.lift === lift);
+    const name = chain.find(row => row.lift === lift)?.name || failure?.name || graph.lifts.find(item => item.id === lift)?.name || lift;
+    const state3 = out.includes(lift) ? 'failed' : resolvedLifts.includes(lift) ? 'resolved' : 'what-if';
+    add(`lift:${lift}`, { type: 'lift', lift, label: /^\d+$/.test(lift) ? `#${lift}` : 'Elevator', name, state: state3, notices: history.get(lift) || 0 });
+    for (const row of events.filter(item => item.lift === lift)) link(`event:${row.seq}`, `lift:${lift}`, row.kind === 'fail' ? 'CLOSES' : 'REOPENS');
+    if (state3 === 'resolved') {
+      facts.push({ lift, name, state: 'resolved', failure: failure ? { seq: failure.seq, at: failure.at } : null,
+        repair: repair ? { seq: repair.seq, at: repair.at, after: repair.after } : null, notices: history.get(lift) || 0, legs: 0, cuts: [], narrows: [], slows: [], routes: [] });
+      continue;
+    }
+    const legs = chain.filter(row => row.lift === lift);
+    for (const row of legs) {
+      const use = row.uses.includes('WALKED') ? 'walked' : row.uses.includes('PLANS') ? 'planned' : planned.has(row.leg) ? 'was-planned' : '';
+      add(`leg:${row.leg}`, { type: 'leg', leg: row.leg, from: row.from, to: row.to, use,
+        label: `${point.get(row.from)?.level || ''} → ${point.get(row.to)?.level || ''}`.trim() });
+      link(`lift:${lift}`, `leg:${row.leg}`, 'NEEDS');
+      if (use) link('journey', `leg:${row.leg}`, use === 'walked' ? 'WALKED' : use === 'planned' ? 'PLANS' : 'PLANNED_BEFORE');
+      for (const end of [row.from, row.to]) { placeNode(end); link(`leg:${row.leg}`, `place:${end}`, 'JOINS'); }
+    }
+    const loss = losses.get(lift);
+    for (const item of loss) {
+      const node = placeNode(item.id);
+      // A place keeps the strongest loss any elevator out gives it.
+      const strength = level => ({ slower: 1, partial: 2 }[level] || (level ? 3 : 0));
+      if (strength(item.level) > strength(node.loss)) node.loss = item.level;
+      node.lost = Math.max(node.lost || 0, item.lost);
+      node.delay = Math.max(node.delay || 0, item.delay || 0);
+      node.slower = Math.max(node.slower || 0, item.slower || 0);
+      node.had = item.had;
+      link(`lift:${lift}`, `place:${item.id}`, `${state3 === 'failed' ? '' : 'WOULD_'}${{ partial: 'NARROW', slower: 'SLOW' }[item.level] || 'CUT'}`);
+    }
+    const describe = item => ({ id: item.id, name: point.get(item.id)?.name || item.id, kind: point.get(item.id)?.kind || '', level: item.level,
+      lost: item.lost, had: item.had, delay: item.delay || 0, slower: item.slower || 0 });
+    facts.push({ lift, name, state: state3 === 'failed' ? 'out' : 'inspected',
+      failure: failure ? { seq: failure.seq, at: failure.at, discovered: !!failure.discovered, source: failure.source, before: failure.before, after: failure.after } : null,
+      legs: legs.length, walked: legs.filter(row => row.uses.includes('WALKED')).length, planned: legs.filter(row => row.uses.includes('PLANS')).length,
+      wasPlanned: legs.filter(row => planned.has(row.leg)).length,
+      cuts: loss.filter(item => !['partial', 'slower'].includes(item.level)).map(describe), narrows: loss.filter(item => item.level === 'partial').map(describe),
+      slows: loss.filter(item => item.level === 'slower').map(describe),
+      notices: history.get(lift) || 0 });
+  }
+  for (const row of services) {
+    for (const route of row.routes) {
+      add(`service:${route}`, { type: 'service', label: route, route });
+      link(`place:${row.platform}`, `service:${route}`, 'SERVED_BY');
+    }
+  }
+  for (const fact of facts) {
+    const touched = new Set([...fact.cuts, ...fact.narrows, ...(fact.slows || [])].map(item => item.id));
+    fact.routes = [...new Set(services.filter(row => touched.has(row.platform)).flatMap(row => row.routes))];
+  }
+  return { nodes: [...nodes.values()], links, lifts: facts, events, routesKnown };
+}

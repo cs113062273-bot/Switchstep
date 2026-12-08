@@ -9,8 +9,22 @@ import { dressDeck, overlapArea, stationTraits } from './station-scenery.js';
 
 const color = {
   fast: 0xf2831c, plan: 0x0fae7b, recovery: 0xf2831c, blocked: 0xec5a45,
-  closed: 0xe3443b
+  closed: 0xe3443b, walked: 0x56697a, rider: 0x2563d9, abandoned: 0xd9481f, fallback: 0x7a4fd0
 };
+
+// A live journey: the pathways already walked, the plan from where the rider
+// stands, and the fastest route from there when the plan is a different one.
+function liveSeries(live) {
+  return [
+    live.walked.length && { route: { edges: live.walked, end: live.position }, from: live.origin, type: 'walked' },
+    live.plan && { route: live.plan, from: live.position, type: 'plan' },
+    live.fastest && live.plan && live.fastest.edges.map(edge => edge.id).join() !== live.plan.edges.map(edge => edge.id).join() &&
+      { route: live.fastest, from: live.position, type: 'fast' },
+    // The plan the last failure ended, from where it was found.
+    live.abandoned?.edges.length && { route: live.abandoned, from: live.abandoned.from, type: 'abandoned' },
+    ...(live.fallbacks || []).map(route => ({ route, from: route.from, type: 'fallback' }))
+  ].filter(Boolean);
+}
 
 function routeSeries(result, origin, failure, alternate) {
   const recommendation = backupRoute(result, failure);
@@ -391,7 +405,112 @@ export class StationScene {
     return element;
   }
 
+  // The rider, where they stand, with every mapped place drawn as a target to
+  // walk to. After a move the rider walks the pathways just taken.
+  drawLive(model, positions, live, { rise, grip, floorHeight, isFocused, relevant }) {
+    const name = id => positions.get(id)?.point.name.replace(/^\d+\s*\|\s*/, '') || id;
+    const label = (id, text, className) => {
+      const item = positions.get(id);
+      if (item && isFocused(item.floor)) this.marker(item.p.clone().add(rise(1.25)), `${text} · ${name(id)}`, { className: `route-marker endpoint-marker ${className}` });
+    };
+    if (live.origin !== live.position) label(live.origin, 'Start', 'start');
+    if (live.to && live.to !== live.position) label(live.to, 'Destination', 'end');
+    const ring = new THREE.MeshBasicMaterial({ color: 0xf5b301, transparent: true, opacity: .9, depthTest: false });
+    for (const id of relevant) {
+      const item = positions.get(id);
+      if (!item || id === live.position || !isFocused(item.floor)) continue;
+      if (id === live.highlight) {
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(Math.max(grip * 3.2, floorHeight * .09), grip * .45, 8, 32), ring);
+        halo.rotation.x = Math.PI / 2;
+        halo.position.copy(item.p).add(rise(.3));
+        halo.renderOrder = 4;
+        model.add(halo);
+      }
+      this.marker(item.p.clone().add(rise(.42)), '', {
+        className: `place-marker ${id === live.highlight ? 'highlighted' : ''} ${item.point.kind === 'Platform' ? 'platform' : item.point.kind === 'Entrance' ? 'entrance' : ''}`,
+        action: () => live.onPlace(id), label: `${item.point.kind === 'Platform' || item.point.kind === 'Entrance' ? item.point.kind + ' · ' : ''}${name(id)} · walk here`
+      });
+    }
+    // Places that lose step-free access to an elevator out: a red ring when
+    // every way in or out is lost, amber when only some connections are.
+    // Places at one spot in the model get one ring, in the colour of the
+    // strongest loss, and one label; labels of nearby places move clear of
+    // each other with the other route labels.
+    const strength = level => ({ slower: 1, partial: 2 }[level] || 3);
+    const spots = new Map();
+    for (const loss of live.losses || []) {
+      const item = positions.get(loss.point);
+      if (!item || !isFocused(item.floor)) continue;
+      const near = [...spots.values()].find(spot => spot.item.floor === item.floor && spot.item.p.distanceTo(item.p) < grip * 3);
+      if (near) near.losses.push(loss);
+      else spots.set(loss.point, { item, losses: [loss] });
+    }
+    for (const { item, losses } of spots.values()) {
+      const loss = losses.reduce((best, row) => strength(row.level) > strength(best.level)
+        || (row.level === best.level && (row.delay || row.lost) > (best.delay || best.lost)) ? row : best);
+      const complete = !['partial', 'slower'].includes(loss.level);
+      const paint = new THREE.MeshBasicMaterial({ color: complete ? color.closed : loss.level === 'slower' ? 0xd8b100 : 0xe39a12, transparent: true, opacity: .85, depthTest: false });
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(Math.max(grip * 3.6, floorHeight * .1), grip * (complete ? .6 : .42), 8, 36), paint);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.copy(item.p).add(rise(.25));
+      halo.renderOrder = 4;
+      model.add(halo);
+      const text = { 'cut-off': 'No step-free access', 'no-entry': 'No step-free way in', 'no-exit': 'No step-free way out' }[loss.level]
+        || (loss.level === 'slower' ? `Up to ${Math.floor(loss.delay / 60)}m ${String(loss.delay % 60).padStart(2, '0')}s slower` : `${loss.lost} of ${loss.had} step-free links lost`);
+      const names = [...new Set(losses.map(row => name(row.point)))].join(' / ');
+      this.marker(item.p.clone().add(rise(.9)), `${text} · ${names}`, { className: `route-marker loss-marker ${complete ? 'complete' : loss.level}` });
+    }
+    // Where each elevator out was found or reported.
+    for (const failure of live.failures || []) {
+      const item = positions.get(failure.position);
+      if (!item || !isFocused(item.floor)) continue;
+      this.marker(item.p.clone().add(rise(1.9)), failure.label, { className: 'route-marker outage-marker live-outage' });
+    }
+    for (const [index, route] of (live.fallbacks || []).entries()) {
+      const item = positions.get(route.label === 'exit' ? route.end : route.from);
+      if (item && isFocused(item.floor)) this.marker(item.p.clone().add(rise(3.2)), `Fallback ${index + 1}`, { className: 'route-marker fallback-marker' });
+    }
+    const here = positions.get(live.position);
+    if (!here) return;
+    const height = rise(4.6).y;
+    const paint = new THREE.MeshStandardMaterial({ color: color.rider, roughness: .35, metalness: .05, emissive: 0x0b2a66, emissiveIntensity: .35 });
+    const pin = new THREE.Group();
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(grip * .38, grip * .38, height, 10), paint);
+    stem.position.y = height / 2;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(Math.max(grip * 1.9, floorHeight * .05), 20, 14), paint);
+    head.position.y = height;
+    const base = new THREE.Mesh(new THREE.RingGeometry(grip * 1.6, grip * 2.8, 32),
+      new THREE.MeshBasicMaterial({ color: color.rider, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false }));
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = rise(.12).y;
+    stem.castShadow = head.castShadow = true;
+    pin.add(stem, head, base);
+    pin.position.copy(here.p);
+    model.add(pin);
+    const top = new THREE.Vector3(0, height + grip * 3, 0);
+    const anchor = here.p.clone().add(top);
+    this.marker(anchor, live.arrived ? 'Arrived' : 'You are here', { className: 'route-marker rider-marker' });
+    const trail = (live.trail || []).map(id => positions.get(id)?.p).filter(Boolean);
+    if (trail.length < 2 || live.reduced) return;
+    const lengths = trail.slice(1).map((point, index) => point.distanceTo(trail[index]));
+    const total = lengths.reduce((sum, value) => sum + value, 0) || 1;
+    const duration = Math.min(2200, 420 * lengths.length + 300);
+    const started = performance.now();
+    const tick = now => {
+      let travelled = Math.min(1, (now - started) / duration) * total;
+      let index = 0;
+      while (index < lengths.length - 1 && travelled > lengths[index]) travelled -= lengths[index++];
+      const at = trail[index].clone().lerp(trail[index + 1], lengths[index] ? Math.min(1, travelled / lengths[index]) : 1);
+      pin.position.copy(at);
+      anchor.copy(at).add(top);
+      this.draw();
+      this.riderFrame = now - started < duration ? requestAnimationFrame(tick) : 0;
+    };
+    tick(started);
+  }
+
   clear() {
+    cancelAnimationFrame(this.riderFrame);
     this.cancelFocus();
     this.selectionCenter = null;
     if (this.group) {
@@ -410,9 +529,14 @@ export class StationScene {
   }
 
   update(station, result, origin, failure, opts) {
-    const series = opts.preview ? [opts.preview] : routeSeries(result, origin, failure, opts.alternate);
+    const live = opts.live;
+    if (live) failure = null;
+    const series = live ? liveSeries(live) : opts.preview ? [opts.preview] : routeSeries(result, origin, failure, opts.alternate);
     const highlighted = opts.highlightedLeg && station.edges.find(edge => edge.id === opts.highlightedLeg);
-    const data = positionMap(station, series, opts.focus, opts.exploded, highlighted, opts.camera?.reference, opts.preview ? [] : journeyContext(station, result, origin, opts.to ?? result?.fastest?.end));
+    // A live journey keeps the decks of the journey it started from, so the
+    // model does not shift under the rider as the plan changes.
+    const context = opts.preview ? [] : [...journeyContext(station, result, origin, opts.to ?? result?.fastest?.end), ...(live?.context || [])];
+    const data = positionMap(station, series, opts.focus, opts.exploded, highlighted, opts.camera?.reference, context);
     this.compact = opts.compact;
     this.stage.removeAttribute('data-selected-leg');
     this.clear();
@@ -611,10 +735,11 @@ export class StationScene {
       if (prominent && opts.focusedFloor !== '' && a.floor !== b.floor) focusedPoints.push(a.p, b.p);
       const lift = station.lifts.find(item => item.id === edge.facility);
       const title = /^\d+$/.test(edge.facility) ? (failed ? `Lift #${edge.facility}` : `#${edge.facility}`) : 'Elevator';
+      const armed = opts.armed?.includes(edge.facility);
       const button = this.marker(pin, title, {
-        className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'}`,
+        className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'} ${armed ? 'armed' : ''}`,
         action: () => opts.onLift(edge.facility), selected: highlighted,
-        label: `${title} · inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : ''}`
+        label: `${title} · inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : armed ? ' · set to fail on arrival' : ''}`
       });
       if (edge.facility === failure?.facility && styled) incidentShaft = { button, ...styled, highlighted };
     }
@@ -655,8 +780,8 @@ export class StationScene {
       const group = new THREE.Group();
       objects[type] = group;
       model.add(group);
-      const offset = rise({ fast: .68, blocked: .66, plan: 1.55, recovery: 2.48 }[type]);
-      const radius = grip * (type === 'plan' ? 1.55 : 1.1);
+      const offset = rise({ fast: .68, blocked: .66, plan: 1.55, recovery: 2.48, walked: 2.2, abandoned: .5, fallback: 2.9 }[type]);
+      const radius = grip * (type === 'plan' ? 1.55 : type === 'walked' ? 1.3 : type === 'abandoned' ? .95 : 1.1);
       const material = new THREE.MeshBasicMaterial({ color: color[type], transparent: true, opacity: 1 });
       const brokenMaterial = new THREE.MeshBasicMaterial({ color: color.closed, transparent: true, opacity: 1 });
       const trace = [];
@@ -671,7 +796,7 @@ export class StationScene {
         if (!isFocused(start.floor) && !isFocused(end.floor)) continue;
         if (a.distanceToSquared(b) >= .0025) trace.push({ a, b, start: begin, finish: elapsed });
         if (opts.focusedFloor !== '' && start.floor !== end.floor) focusedPoints.push(a, b);
-        const dashed = type === 'fast' || type === 'blocked' || type === 'recovery';
+        const dashed = type === 'fast' || type === 'blocked' || type === 'recovery' || type === 'abandoned' || type === 'fallback';
         let paint = material;
         if (type === 'fast' && edge.id === failure?.edge) {
           pastFailure = true;
@@ -688,7 +813,7 @@ export class StationScene {
       }
       traces[type] = trace;
       for (const { a, b } of trace) routePoints.push(a, a.clone().lerp(b, .5), b);
-      if (type === 'plan' || (!series.some(item => item.type === 'plan') && type !== 'recovery')) {
+      if (!live && (type === 'plan' || (!series.some(item => item.type === 'plan') && type !== 'recovery'))) {
         for (const id of new Set([from, route.end])) {
           const point = positions.get(id);
           if (!point || !isFocused(point.floor) || affected.has(id)) continue;
@@ -701,7 +826,7 @@ export class StationScene {
     // Routes on lower floors stay readable through the decks above them: a
     // faint copy of every route mesh draws without depth testing.
     const ghostPaint = new Map();
-    for (const group of Object.values(objects)) {
+    for (const [type, group] of Object.entries(objects)) {
       const meshes = [];
       group.traverse(item => { if (item.isMesh) meshes.push(item); });
       for (const mesh of meshes) {
@@ -710,11 +835,13 @@ export class StationScene {
         const ghost = new THREE.Mesh(mesh.geometry, ghostPaint.get(mesh.material));
         ghost.position.copy(mesh.position);
         ghost.quaternion.copy(mesh.quaternion);
-        ghost.renderOrder = 2;
+        // Walked pathways stay readable where the new plan doubles back over them.
+        ghost.renderOrder = type === 'walked' ? 3 : 2;
         mesh.parent.add(ghost);
       }
     }
-    if (!opts.compact) {
+    if (live) this.drawLive(model, positions, live, { rise, grip, floorHeight, isFocused, relevant });
+    else if (!opts.compact) {
       // With an alternate entrance the original origin keeps its Start label.
       const original = series.find(item => item.type === 'plan')?.alternate && positions.get(origin);
       if (original && isFocused(original.floor) && !endpoints.has(origin)) {
@@ -1001,6 +1128,7 @@ export class StationScene {
     const rank = element => element.classList.contains('outage-marker') ? (element.classList.contains('replay-pin-hidden') ? -1 : 0)
       : element.matches('.shaft-marker.failed, .shaft-marker.selected') ? .2
       : element.classList.contains('endpoint-marker') ? .3
+      : element.classList.contains('loss-marker') ? .35
       : element.classList.contains('shaft-marker') ? (element.classList.contains('minor-shaft') ? 1 : .5)
       : element.classList.contains('level-marker') ? 3 : -1;
     const taken = [];
@@ -1034,7 +1162,7 @@ export class StationScene {
         const clash = taken.find(other => box.left < other.right + 3 && box.right > other.left - 3 &&
           box.top < other.bottom + 3 && box.bottom > other.top - 3);
         if (!clash) break;
-        if (kind === .3) element.style.top = `${parseFloat(element.style.top) - (box.bottom - clash.top) - 4}px`;
+        if (kind === .3 || kind === .35) element.style.top = `${parseFloat(element.style.top) - (box.bottom - clash.top) - 4}px`;
         else element.style.left = `${parseFloat(element.style.left) + (clash.right - box.left) + 4}px`;
       }
       taken.push(element.getBoundingClientRect());

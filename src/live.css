@@ -1,0 +1,136 @@
+/* Live journey: the rider walks the station in the 3D model; the sidebar
+   holds the plan from where they stand and the connected context sits under
+   the model. */
+.workspace.live-mode { grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 360px) }
+.live-panel { display: grid; gap: 10px; font-size: 12px; color: #233236 }
+.live-panel[aria-busy="true"] { opacity: .72 }
+.live-head { display: flex; justify-content: space-between; align-items: center }
+.live-head .eyebrow { margin: 0; font-size: 10px }
+.live-panel h2 { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: 15px }
+.live-panel h2 strong { font-size: 28px; letter-spacing: -.02em }
+.live-panel h2 span { color: #4c5d63; font-weight: 700 }
+.live-panel h2.live-cut { color: var(--fault); font-size: 17px }
+.live-where, .live-next { margin: 0; line-height: 1.4 }
+.live-next { display: grid; gap: 2px; padding: 8px 10px; border-radius: 7px; background: #eef6f2; border: 1px solid #cfe5db }
+.live-next span { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #2c6b56; font-weight: 800 }
+.live-next small { color: #4c5d63 }
+.live-risk { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 }
+.live-risk div { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px }
+.live-risk dt { font-size: 10px; color: #56666b; font-weight: 700 }
+.live-risk dd { margin: 2px 0 0; font-size: 15px; font-weight: 850 }
+.cut { color: var(--fault); font-style: normal; font-weight: 800 }
+.live-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.live-choice button { display: grid; gap: 1px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 6px 8px; font-size: 11px }
+.live-choice button span { color: #56666b }
+.live-choice button[aria-pressed="true"] { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); background: #f2faf6 }
+.live-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.live-moves .button { min-height: 32px; padding: 6px 8px; font-size: 11.5px }
+.live-moves .button.accent { grid-column: 1 / -1 }
+.live-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px }
+.live-tools .danger { color: var(--fault) }
+.live-fallbacks { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px }
+.live-fallbacks h3 { margin: 0; font-size: 12px }
+.live-fallback { display: grid; gap: 2px; text-align: left; border: 1px solid #e4c7c4; background: #fff8f7; border-radius: 7px; padding: 7px 9px; font-size: 11.5px }
+.live-fallback span { color: #5b4a48 }
+.live-note { margin: 0; color: #4c5d63 }
+.live-rail p { margin: 0 }
+.live-rail ol { margin: 4px 0 0; padding-left: 18px }
+.live-destination { display: grid; gap: 4px; font-size: 11px }
+.live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 240px; overflow: auto; border-top: 1px solid var(--line) }
+.live-event { display: grid; grid-template-columns: 38px 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid #f0eef4; line-height: 1.35 }
+.live-event time { color: #6b7a80; font-variant-numeric: tabular-nums; font-size: 11px }
+.live-event small { color: #6b7a80 }
+.live-event em { font-style: normal; color: #2c6b56; font-size: 11px }
+.live-event.fail span b { color: var(--fault) }
+.live-event.arrive span b { color: var(--mint) }
+.summary-action.live-start { background: #fff; color: #0b5c47; border-color: var(--mint) }
+.summary-action.live-start:hover { background: #eef6f2; color: #0b5c47 }
+.summary-action.live-start span { color: #2563d9 }
+
+/* 3D markers */
+.place-marker { pointer-events: auto; width: 13px; height: 13px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; background: #8aa0ad; box-shadow: 0 1px 4px #0d1f2a66; z-index: 2; cursor: pointer; opacity: .85 }
+.place-marker.platform { background: #3f7fa3 }
+.place-marker.entrance { background: #0a8460 }
+.place-marker:hover, .place-marker:focus-visible, .place-marker.highlighted { transform: translate(-50%, -50%) scale(1.45); opacity: 1; background: #f5b301 }
+.rider-marker { color: #fff; background: #2563d9; border-color: #1d4fb0; transform: translate(-50%, -120%); font-size: 11px; padding: 4px 7px; z-index: 5 }
+.shaft-marker.armed { outline: 2px dashed var(--fault); outline-offset: 2px }
+.legend-item.rider i { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #2563d9 }
+.legend-item.walked i { border-color: #56697a }
+
+/* Connected context strip under the model */
+.context-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; overflow: auto; z-index: 4;
+  border-top: 1px solid #bdc5c9; padding: 9px 14px 10px; background: #fbfcfcf2; backdrop-filter: blur(4px) }
+#compare-view:has(#context-strip:not([hidden])) .station-scene { bottom: 236px }
+#compare-view:has(#context-strip:not([hidden])) #lift-peek { bottom: auto }
+.context-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
+.context-head h3 { margin: 0; font-size: 13px }
+.context-head span { color: #56666b; font-size: 11px }
+.context-empty { margin: 6px 0 0; color: #4c5d63; font-size: 12px }
+.context-canvas { overflow-x: auto; margin-top: 6px }
+.context-canvas svg { display: block; max-width: none }
+.context-column { font-size: 10px; font-weight: 800; fill: #56666b; letter-spacing: .06em; text-transform: uppercase }
+.context-link { fill: none; stroke: #b7c3c9; stroke-width: 1.6 }
+.context-link.closes, .context-link.cut { stroke: var(--fault) }
+.context-link.reported { stroke: #b9c6d6; stroke-width: 1.2 }
+.context-link.narrow { stroke: #e39a12 }
+.context-link.would_cut, .context-link.would_narrow { stroke: #d48a12; stroke-dasharray: 5 4 }
+.context-link.slow { stroke: #c9a400 }
+.context-link.would_slow { stroke: #c9a400; stroke-dasharray: 5 4 }
+.context-link.next { stroke: #2563d9; stroke-width: 1.8 }
+.context-link.reopens, .context-link.resolved_by { stroke: var(--mint); stroke-dasharray: 3 3 }
+.context-link.served_by { stroke: #3f7fa3 }
+.context-link.walked { stroke: #7f93a3; stroke-width: 2.4 }
+.context-link.plans { stroke: var(--mint); stroke-width: 2.4 }
+.context-link.planned_before { stroke: #f2831c; stroke-dasharray: 4 3; stroke-width: 2 }
+.context-link.dim { opacity: .12 }
+.context-node { cursor: pointer }
+.context-node rect { fill: #fff; stroke: #c9d3d8; stroke-width: 1.2 }
+.context-node text { font-size: 11.5px; font-weight: 700; fill: #233236; pointer-events: none }
+.context-node.journey rect { fill: #2563d9; stroke: #1d4fb0 }
+.context-node.journey text { fill: #fff }
+.context-node.event rect, .context-node.lift.failed rect { fill: #fbeceb; stroke: var(--fault) }
+.context-node.lift.what-if rect { fill: #fff7e8; stroke: #d48a12; stroke-dasharray: 4 3 }
+.context-node.leg.planned rect { stroke: var(--mint); stroke-width: 2 }
+.context-node.leg.walked rect { fill: #eef2f4; stroke: #7f93a3 }
+.context-node.leg.was-planned rect { stroke: #f2831c; stroke-dasharray: 4 3; stroke-width: 1.8 }
+.context-node.place.cut rect { fill: #fbeceb; stroke: var(--fault); stroke-width: 1.8 }
+.context-node.place.partial rect { fill: #fff6e6; stroke: #e39a12; stroke-width: 1.6 }
+.context-node.place.slower rect { fill: #fffbe5; stroke: #c9a400; stroke-width: 1.4 }
+.context-node.lift.resolved rect, .context-node.event.resolved rect { fill: #f1f4f2; stroke: #8fb3a3 }
+.context-node.event-reopen rect { fill: #eef7f2; stroke: var(--mint) }
+.context-node.event-retarget rect, .context-node.event-choose rect { fill: #eef3fb; stroke: #7d9bd1 }
+.context-note { font-size: 11px; fill: #6b7a80; font-style: italic }
+.context-node.service rect { fill: #edf4f9; stroke: #3f7fa3 }
+.context-node:hover rect, .context-node:focus-visible rect { stroke-width: 2.4 }
+.context-node:focus-visible { outline: none }
+.context-node.selected rect { stroke: #f5b301; stroke-width: 3 }
+.context-node.dim { opacity: .25 }
+.context-detail { margin-top: 6px; font-size: 12px; color: #233236 }
+.context-detail p { margin: 3px 0 }
+.context-detail .text-button { margin-left: 6px }
+
+/* Resilient journey across the network */
+.network-resilience table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px }
+.network-resilience th, .network-resilience td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top }
+.network-resilience th { font-size: 10.5px; color: #56666b; font-weight: 800 }
+.network-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 }
+.network-compare div { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px }
+.network-compare div.chosen { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint) }
+.network-compare b { display: block; font-size: 16px }
+.network-compare small { color: #56666b }
+.single-point { color: var(--fault) }
+
+/* Live journey layers in the 3D model */
+.loss-marker { transform: translate(-50%, 6px); font-size: 10.5px; padding: 3px 6px; max-width: 240px; z-index: 3 }
+.loss-marker.complete { color: #fff; background: var(--fault); border-color: #8f2a24 }
+.loss-marker.partial { color: #4d3200; background: #ffe2a8; border-color: #d48a12 }
+.loss-marker.slower { color: #3f3500; background: #fff3b0; border-color: #c9a400 }
+.legend-item.loss-slower i { width: 10px; height: 10px; border: 2.5px solid #d8b100; border-radius: 50% }
+.live-outage { transform: translate(-50%, -150%); font-size: 11px }
+.fallback-marker { color: #fff; background: #7a4fd0; border-color: #5b36a8; transform: translate(-50%, -150%); font-size: 10.5px }
+.legend-item.abandoned i { border-color: #d9481f; border-top-style: dashed }
+.legend-item.fallback i { border-color: #7a4fd0; border-top-style: dashed }
+.legend-item.loss-full i, .legend-item.loss-partial i { width: 10px; height: 10px; border: 2.5px solid var(--fault); border-radius: 50% }
+.legend-item.loss-partial i { border-color: #e39a12 }
+.live-unreachable { border: 1px solid #e4c7c4; background: #fff8f7; border-radius: 7px; padding: 7px 9px }
+.live-unreachable p { margin: 0 0 4px }

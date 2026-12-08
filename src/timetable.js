@@ -68,7 +68,7 @@ export function buildNetwork(graph) {
 // A boarding relaxes every downstream stop served by its trip, so staying on
 // a train through several stops consumes one ride and never invents a transfer.
 export function planTimetable(network, from, target, departure, {
-  maxRides = 2, horizon = 5400, turnAt = null, exitLift = null, ridesTaken = 0, walkStart
+  maxRides = 2, horizon = 5400, turnAt = null, exitLift = null, ridesTaken = 0, walkStart, prune
 } = {}) {
   const until = departure + horizon;
   const key = (point, rides, usedLift) => `${rides}:${usedLift ? 1 : 0}:${point}`;
@@ -78,7 +78,7 @@ export function planTimetable(network, from, target, departure, {
   const settled = new Set();
   function offer(point, rides, at, previous, step, usedLift = previous.usedLift) {
     const id = key(point, rides, usedLift);
-    if (at > until || settled.has(id) || at >= (best.get(id)?.at ?? Infinity)) return;
+    if (at > until || settled.has(id) || at >= (best.get(id)?.at ?? Infinity) || prune?.(point, at)) return;
     const item = { point, rides, at, previous, step, usedLift, key: id };
     open.set(id, item);
     best.set(id, item);
@@ -97,7 +97,7 @@ export function planTimetable(network, from, target, departure, {
     }
     for (const walk of network.walks.get(here.point) || []) {
       const usedLift = here.usedLift || (exitLift && walk.facility === exitLift && here.rides === 2);
-      const start = walkStart ? walkStart(walk, here.at) : here.at;
+      const start = walkStart ? walkStart(walk, here.at, here.rides) : here.at;
       if (start == null) continue;
       const end = start + walk.seconds;
       offer(walk.to, here.rides, end, here, { ...walk, type: 'walk', start, end }, !!usedLift);

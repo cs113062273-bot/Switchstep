@@ -3,6 +3,7 @@ import './style.css';
 import './spatial.css';
 import './analysis.css';
 import './workbench.css';
+import './live.css';
 import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT, backupRoute, modelAvailable, sharedRoute } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
@@ -149,6 +150,13 @@ let railProgress;
 let expandedLifts = false;
 let noticeTimer;
 let liftMap = new Map(), pointMap = new Map();
+// A live journey: { state, plan, context, queries, trail, rail }. While it
+// runs, the Station view walks the rider through the 3D model.
+let live = null;
+let liveBusy = false;
+let liveRefresh = false;
+let liveHighlight = '';
+let contextSelection = '';
 
 function setNotice(text, kind = '') {
   clearTimeout(noticeTimer);
@@ -444,6 +452,7 @@ function showLoading(message) {
 async function selectStation(id, preferred = {}, key = `station:${id}`, reset = false) {
   if (!reset && scenarioKey === key && station && !switchingScenario && (!preferred.from || preferred.from === getSelection().from)) return;
   rememberScenario();
+  endLive();
   recentStations = [id, ...recentStations.filter(item => item !== id)].slice(0, 4);
   if (reset) rememberedScenarios.delete(key);
   const saved = rememberedScenarios.get(key);
@@ -580,6 +589,7 @@ function restorePlanPresentation(previous) {
 async function refreshPlan(failure = '', previous = planPresentation(), railSelection = railChoice) {
   if (!station) return;
   const { from, to, budget, pace } = getSelection();
+  if (live && live.selection !== `${station.id}|${from}|${to}`) endLive();
   $('swap').disabled = to === ANY_EXIT;
   syncOptions(from, to);
   const version = ++planVersion;
@@ -731,6 +741,10 @@ function showSummary() {
       ${result.restoration && !conflict ? `<p>Reopening ${html(result.restoration.facilities.map(id => '#' + id).join(' and '))} would restore the requested route.</p>` : ''}`;
   } else {
     content = '<h2>Choose a transfer</h2><p>Select a mapped origin and destination.</p>';
+  }
+  if (result?.fastest && !live) {
+    action += `<button type="button" class="summary-action live-start" data-live-start${failure ? ` data-arm="${html(failure.facility)}"` : ''}>
+      <span aria-hidden="true">●</span> Walk it live${failure ? ` · ${html(liftLabel(failure.facility))} fails on arrival` : ''}</button>`;
   }
   const focused = panel.contains(document.activeElement) ? document.activeElement?.getAttribute('data-replay') : null;
   panel.innerHTML = `<p class="eyebrow">${closureLabel}</p>${content}${action}`;
@@ -1182,7 +1196,7 @@ function showChart() {
   const onStation = view === 'compare';
   const canPreview = !onStation && hasPreview();
   const preview = canPreview && previews.has(view);
-  const diagram = onStation && sceneMode === 'model' && (modelFallback || liftFree());
+  const diagram = onStation && sceneMode === 'model' && (modelFallback || (!live && liftFree()));
   const useModel = preview || onStation && sceneMode === 'model' && !diagram;
   $('compare-view').dataset.presentation = diagram ? 'diagram' : useModel ? 'model' : 'time';
   const modelButton = document.querySelector('[data-scene="model"]');
@@ -1210,10 +1224,12 @@ function showChart() {
   $('station-scene').hidden = !useModel;
   $('chart').hidden = !onStation || sceneMode !== 'time';
   $('route-schematic').hidden = !diagram;
+  $('context-strip').hidden = !(live && onStation && useModel);
   if (!station || !result) {
     $('route-schematic').replaceChildren();
     return;
   }
+  if (live && onStation) showContext();
   $('profile-context').textContent = useModel ? 'Pathways and elevator shafts from the station graph'
     : diagram ? 'Station route in travel order' : 'Schematic by station level and travel time';
   if (useModel) renderStationModel();
@@ -1228,6 +1244,22 @@ function showChart() {
   }
   if (!onStation) return;
   const series = [];
+  if (live) {
+    $('legend').innerHTML = [['rider', 'You'], ['walked', 'Walked'], ['plan', live.state.choice === 'fastest' ? 'Plan · fastest' : 'Plan · resilient'],
+      ...(live.plan.fastest && live.plan.route && routeSignature(live.plan.fastest) !== routeSignature(live.plan.route) ? [['fast', 'Fastest from here']] : []),
+      ...(live.state.closed.length ? [['lift', 'Elevator out']] : []),
+      ...(() => {
+        const layers = liveLayers();
+        return [...(layers.abandoned ? [['abandoned', 'Plan before the failure']] : []),
+          ...(layers.losses.some(item => !['partial', 'slower'].includes(item.level)) ? [['loss-full', 'Access lost']] : []),
+          ...(layers.losses.some(item => item.level === 'partial') ? [['loss-partial', 'Access reduced']] : []),
+          ...(layers.losses.some(item => item.level === 'slower') ? [['loss-slower', 'Slower']] : []),
+          ...(layers.fallbacks.length ? [['fallback', 'Fallbacks']] : [])];
+      })()]
+      .map(([className, text]) => `<span class="legend-item ${className}"><i></i>${text}</span>`).join('') +
+      '<span class="legend-footer">Click a place to walk there · click an elevator to report it out</span>';
+    return;
+  }
   if (sharedRoute(result, activeFailure)) series.push(['plan', sharedLabel()]);
   else {
     if (result.fastest) series.push(['fast', activeFailure ? 'Original / detour' : 'Fastest']);
@@ -1307,16 +1339,28 @@ async function renderStationModel(preserve = true) {
     const route = previewRoute();
     const from = view === 'options' ? selectedRecovery()?.from || origin :
       view === 'evidence' && route ? evidenceRoute().from : origin;
+    const walking = onStation && live;
+    const trail = walking ? live.trail : null;
+    if (walking) live.trail = null;
     const shown = stationScene.update(station, result, origin, onStation ? activeFailure : null, {
       focus, exploded, focusedFloor: onStation ? focusedFloor : '', compact: !onStation, to: getSelection().to,
-      preview: route ? { route, from, type: 'plan' } : null, camera: cameraStates.get(view)?.journey === journeyKey() ? cameraStates.get(view) : undefined,
+      preview: route && !walking ? { route, from, type: 'plan' } : null, camera: cameraStates.get(view)?.journey === journeyKey() ? cameraStates.get(view) : undefined,
       highlightedLeg: view === 'options' ? directionEdge : dependencyEdges.get(view),
-      closed: result.recovery.closed, alternate: onStation ? replayAlternate() : null,
+      closed: walking ? live.state.closed : result.recovery.closed, alternate: onStation && !walking ? replayAlternate() : null,
+      armed: walking ? live.state.armed : [],
+      live: walking ? {
+        origin: live.state.origin, position: live.state.position, to: live.state.to === ANY_EXIT ? live.plan.route?.end : live.state.to,
+        walked: live.state.walked, plan: live.plan.route, fastest: live.plan.fastest, arrived: live.state.arrived,
+        highlight: liveHighlight, trail, reduced: reducedReplay.matches, ...liveLayers(),
+        onPlace: id => liveCall({ type: 'move', point: id })
+      } : null,
       onLift: id => {
         if (onStation) inspectedLift = id === inspectedLift ? '' : id;
         else if (view === 'impact') impactLiftId = id;
         else previewLifts.set(view, id);
         dependencyEdges.delete(view);
+        // The context graph follows the lift picked in 3D: what its failure would cut.
+        if (walking) liveCall({ type: 'refresh' });
         renderAnalysis();
         $('scene-pins').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
       }
@@ -1338,7 +1382,19 @@ async function renderStationModel(preserve = true) {
       $('expand-floors').disabled = floors.length < 2;
     }
     $('lift-peek').hidden = !onStation || !focus || !shown;
-    if (onStation && focus && shown) {
+    if (walking && focus && shown) {
+      const out = live.state.closed.includes(focus.id);
+      const armed = live.state.armed.includes(focus.id);
+      const fact = live.context.lifts.find(item => item.lift === focus.id);
+      $('lift-peek').innerHTML = `<b>${html(liftText(focus.id))}</b>
+        <span>${out ? 'Out of service on this journey' : armed ? 'Will fail when you reach it' : 'In service'}${fact ? ` · ${fact.legs} pathways need it${fact.cuts.length ? ` · ${out ? 'cuts' : 'would cut'} ${fact.cuts.length} step-free ${fact.cuts.length === 1 ? 'place' : 'places'}` : ''}` : ''}</span>
+        <span class="peek-actions">
+          ${out ? `<button type="button" class="toggle-lift" data-live-action="reopen" data-lift="${html(focus.id)}">Back in service</button>`
+            : `<button type="button" class="toggle-lift" data-live-action="fail" data-lift="${html(focus.id)}">Out of service now</button>
+               ${armed ? '' : `<button type="button" data-live-action="arm" data-lift="${html(focus.id)}">Fail when I reach it</button>`}`}
+          ${stationScene.selectionCenter ? '<button type="button" data-focus-selection>Focus lift</button>' : ''}
+        </span>`;
+    } else if (onStation && focus && shown) {
       const legs = result.dependencies.filter(link => link.facility === focus.id);
       $('lift-peek').innerHTML = `<b>${html(liftText(focus.id))}</b>
         <span>${legs.length} dependent pathways · ${focus.impact.count} connections ${focus.closed ? 'restored if reopened' : 'lost if closed'}</span>
@@ -1606,8 +1662,407 @@ function renderAnalysis() {
   showChart();
 }
 
+// ---- Live journey ---------------------------------------------------------
+
+const clockText = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+const liftLabel = id => /^\d+$/.test(id) ? `#${id}` : 'the elevator';
+
+// The pathways the rider walked during the last action, to animate the pin.
+function trailOf(previous, next) {
+  if (!previous) return null;
+  const before = previous.walked.length;
+  if (next.walked.length > before && next.walked.slice(0, before).every((edge, index) => edge.id === previous.walked[index].id)) {
+    return [previous.position, ...next.walked.slice(before).map(edge => edge.to)];
+  }
+  if (next.walked.length === before - 1) return [previous.position, next.position];
+  return null;
+}
+
+async function liveCall(action) {
+  if (!station) return;
+  // One journey call at a time: a refresh asked for meanwhile (the timetable
+  // finished loading) runs after it, on the state it leaves.
+  if (liveBusy) { if (action.type === 'refresh') liveRefresh = true; return; }
+  liveBusy = true;
+  $('live-panel').setAttribute('aria-busy', 'true');
+  const { from, to, pace, budget } = getSelection();
+  const starting = action.type === 'start' || !live;
+  // Elevators already out in this scenario (simulated, recorded or live) are
+  // known from the first step. A surprise failure stays a surprise.
+  const known = starting ? (result?.recovery.closed || [...closed]).filter(id => id !== activeFailure?.facility && !(action.armed || []).includes(id)) : [];
+  const payload = {
+    id: station.id, state: starting ? null : live.state, focus: inspectedLift,
+    action: starting ? { type: 'start', from, to, pace, budget: Math.max(budget, 120), closed: known, ...action } : action
+  };
+  try {
+    const previous = starting ? null : live.state;
+    const next = await workerCall('journey', payload);
+    if (station?.id !== next.state.station || (!starting && !live)) return;
+    const kept = live && !starting && next.state.position === live.state.position && next.state.closed.join() === live.state.closed.join() && next.state.to === live.state.to ? live.rail : null;
+    live = { ...next, trail: trailOf(previous, next.state), rail: kept, selection: starting ? `${station.id}|${from}|${to}` : live.selection };
+    if (starting) {
+      stopReplay();
+      $('workspace').classList.add('live-mode');
+    }
+    if (next.routesPending) {
+      const journey = live;
+      workerCall('networkWait').then(() => { if (live === journey) liveCall({ type: 'refresh' }); }, () => {});
+    }
+  } catch (error) {
+    reportError(error);
+  } finally {
+    liveBusy = false;
+    $('live-panel').removeAttribute('aria-busy');
+  }
+  showLive();
+  showChart();
+  if (liveRefresh) {
+    liveRefresh = false;
+    if (live) liveCall({ type: 'refresh' });
+  }
+}
+
+// What the 3D model adds to a live journey: the plan the last failure ended,
+// where each elevator out was found, the places losing step-free access, and
+// the fallbacks when no step-free route is left.
+function liveLayers() {
+  const { state, plan, context } = live;
+  const byId = new Map(station.edges.map(edge => [edge.id, edge]));
+  const lastFail = [...state.events].reverse().find(item => ['fail', 'reopen'].includes(item.kind));
+  let abandoned = null;
+  if (lastFail?.kind === 'fail' && lastFail.planned?.length) {
+    const edges = lastFail.planned.map(id => byId.get(id)).filter(Boolean);
+    const start = edges.findIndex(edge => edge.from === lastFail.position);
+    const rest = start >= 0 ? edges.slice(start) : [];
+    const current = new Set((plan.route?.edges || []).map(edge => edge.id));
+    if (rest.length && rest.some(edge => !current.has(edge.id))) abandoned = { edges: rest, from: lastFail.position, end: rest.at(-1).to };
+  }
+  const failures = state.closed.map(lift => {
+    const item = [...state.events].reverse().find(row => row.kind === 'fail' && row.lift === lift);
+    return item && { position: item.position, label: `× ${liftLabel(item.lift)} out${item.source === 'known' ? ' before you left' : ` · ${clockText(item.at)}`}` };
+  }).filter(Boolean);
+  const failedLinks = new Set(context.links.filter(link => ['CUT', 'NARROW', 'SLOW'].includes(link.type)).map(link => link.to));
+  const losses = context.nodes.filter(node => node.type === 'place' && node.loss && failedLinks.has(node.id))
+    .map(node => ({ point: node.point, level: node.loss, lost: node.lost, had: node.had, delay: node.delay, slower: node.slower }));
+  const fallbacks = !plan.route ? plan.options.map(option => ({ ...option.route, from: option.from, label: option.kind })) : [];
+  return { abandoned, failures, losses, fallbacks };
+}
+
+function endLive() {
+  if (!live) return;
+  live = null;
+  liveHighlight = contextSelection = '';
+  $('workspace').classList.remove('live-mode');
+  $('live-panel').hidden = true;
+  $('summary').hidden = false;
+  $('replay-dock').hidden = false;
+  $('context-strip').hidden = true;
+}
+
+function liveInstruction(edge) {
+  if (!edge) return '';
+  const to = pointMap.get(edge.to);
+  return edge.facility ? `Take ${/^\d+$/.test(edge.facility) ? `elevator #${html(edge.facility)}` : 'the elevator'} to ${html(to?.level || to?.name || edge.to)}`
+    : `Walk to ${html(pointName(edge.to))}`;
+}
+
+function liveEvent(item, _, events) {
+  const state = { events };
+  const place = id => html(pointName(id));
+  const change = item.remainingBefore !== undefined
+    ? item.remainingAfter == null ? '<em class="cut">No step-free route left from here</em>'
+      : `<em>${item.remainingBefore == null ? 'Route' : timeText(item.remainingBefore)} → ${timeText(item.remainingAfter)} to go${item.worstAfter != null && item.worstAfter !== item.remainingAfter ? ` · worst ${timeText(item.worstAfter)}` : ''}</em>` : '';
+  const text = {
+    start: () => `Start at ${place(item.position)}`,
+    move: () => `Walked to ${place(item.to)} <small>${timeText(item.seconds)}</small>`,
+    fail: () => item.source === 'known' ? `<b>${html(liftLabel(item.lift))} already out</b> when the journey started`
+      : `<b>${html(liftLabel(item.lift))} out</b>${item.discovered ? ' · found on arrival' : ''} at ${place(item.position)}`,
+    arm: () => `${html(liftLabel(item.lift))} will fail when you reach it`,
+    reopen: () => `${html(liftLabel(item.lift))} back in service${item.resolves != null ? ` <small>ends the failure of ${clockText(state.events[item.resolves]?.at ?? 0)}</small>` : ''}`,
+    retarget: () => `${item.fallback ? 'Fallback: leave by' : 'New destination:'} ${place(item.to)}`,
+    choose: () => `Following the ${item.choice === 'fastest' ? 'fastest' : 'resilient'} plan`,
+    back: () => `Stepped back to ${place(item.to)}`,
+    street: () => `Street walk to ${place(item.to)} <small>not mapped</small>`,
+    relocate: () => `Position corrected to ${place(item.to)} <small>not walked</small>`,
+    arrive: () => `<b>Arrived</b> at ${place(item.position)}`
+  }[item.kind]?.() || item.kind;
+  return `<li class="live-event ${item.kind}"><time>${clockText(item.at)}</time><span>${text}${change ? `<br>${change}` : ''}</span></li>`;
+}
+
+function showLive() {
+  const panel = $('live-panel');
+  if (!live || view !== 'compare') {
+    panel.hidden = true;
+    if (!live) return;
+  }
+  panel.hidden = view !== 'compare';
+  $('summary').hidden = true;
+  $('replay-dock').hidden = true;
+  const { state, plan } = live;
+  const route = plan.route;
+  const remaining = route?.seconds;
+  const exposure = route && liftAlerts ? failureExposure(route, liftAlerts) : null;
+  const planLifts = route ? [...new Set(route.edges.map(edge => edge.facility).filter(Boolean))] : [];
+  const nextLift = planLifts.find(id => !state.armed.includes(id));
+  const destinations = station.choices.filter(point => point.id !== state.position);
+  const reached = state.arrived;
+  const head = reached ? `<h2><strong>${timeText(state.elapsed)}</strong><span>journey, arrived</span></h2>`
+    : route ? `<h2><strong>${timeText(remaining)}</strong><span>to go</span></h2>`
+    : '<h2 class="live-cut">No step-free route from here</h2>';
+  const risk = route ? `<dl class="live-risk">
+      <div><dt>If an elevator ahead fails</dt><dd>${route.worst == null ? '<span class="cut">stranded</span>' : planLifts.length ? timeText(route.worst) : 'no elevator ahead'}</dd></div>
+      ${exposure && planLifts.length ? `<div><dt>Weighted by notice history</dt><dd>${exposure.expected == null ? '—' : timeText(exposure.expected)}</dd></div>` : ''}
+    </dl>` : '';
+  const frontier = plan.frontier.length > 1 ? `<div class="live-choice" role="group" aria-label="Plan to follow">
+      ${['resilient', 'fastest'].map(choice => {
+        const row = choice === 'fastest' ? plan.frontier[0] : plan.frontier.at(-1);
+        return `<button type="button" data-live-action="choose" data-choice="${choice}" aria-pressed="${state.choice === choice}">
+          <b>${choice === 'fastest' ? 'Fastest' : 'Resilient'}</b><span>${timeText(row.seconds)} · worst ${row.worst == null ? 'stranded' : timeText(row.worst)}</span></button>`;
+      }).join('')}</div>` : '';
+  const fallbacks = !route && !reached ? `<section class="live-fallbacks"><h3>From here</h3>
+      ${plan.options.length ? plan.options.map((option, index) => `<button type="button" class="live-fallback" data-live-action="fallback" data-index="${index}">
+        <b>${option.kind === 'exit' ? `Leave by ${html(pointName(option.to))}` : `Re-enter at ${html(pointName(option.from))}`}</b>
+        <span>${option.kind === 'exit' ? `${timeText(option.seconds)} step-free` : `${option.leave ? `${timeText(option.leave.seconds)} back out, ` : ''}street walk not mapped, then ${timeText(option.seconds)}`}</span></button>`).join('')
+        : '<p>No other doorway is reachable step-free from here.</p>'}
+      ${plan.restoration ? `<p class="live-note">Reopening ${html(plan.restoration.facilities.map(liftLabel).join(' and '))} would reconnect this journey (${timeText(plan.restoration.seconds)}).</p>` : ''}
+      ${sample ? `<button type="button" class="live-fallback" data-live-rail><b>By train from here</b><span>${live.rail === 'loading' ? 'Checking the schedule now…' : 'Scheduled step-free trips, now'}</span></button>` : ''}
+      ${live.rail && live.rail !== 'loading' ? railHtml(live.rail) : ''}
+    </section>` : '';
+  panel.innerHTML = `<div class="live-head"><p class="eyebrow">Live journey · Relate graph</p>
+      <button type="button" class="text-button" data-live-end>End</button></div>
+    ${head}
+    ${state.notice?.kind === 'unreachable' ? `<div class="live-unreachable" role="alert"><p>No open step-free way from here to <b>${html(pointName(state.notice.point))}</b>. The rider stays where they are.</p>
+      <button type="button" class="text-button" data-live-action="relocate" data-point="${html(state.notice.point)}">I am already at ${html(pointName(state.notice.point))}</button></div>` : ''}
+    <p class="live-where">${reached ? 'At' : 'You are at'} <b>${html(pointName(state.position))}</b> · ${timeText(state.elapsed)} so far</p>
+    ${route ? `<p class="live-next"><span>Next</span>${liveInstruction(route.edges[0])} <small>${timeText(route.edges[0].seconds)}</small></p>` : ''}
+    ${risk}${frontier}
+    ${route ? `<div class="live-moves" role="group" aria-label="Move along the plan">
+      <button type="button" class="button accent" data-live-action="step">Next step</button>
+      <button type="button" class="button subtle" data-live-action="lift">${route.edges[0].facility ? 'Ride, then on' : 'To next elevator'}</button>
+      <button type="button" class="button subtle" data-live-action="finish">Walk to the end</button>
+    </div>` : ''}
+    <div class="live-tools">
+      ${state.walked.length ? '<button type="button" class="text-button" data-live-action="back">← Step back</button>' : ''}
+      ${nextLift && !reached ? `<button type="button" class="text-button danger" data-live-action="arm" data-lift="${html(nextLift)}">Make ${html(liftLabel(nextLift))} fail on arrival</button>` : ''}
+    </div>
+    ${fallbacks}
+    <label class="live-destination">Destination
+      <select data-live-retarget>
+        ${state.to === ANY_EXIT || !destinations.some(point => point.id === state.to) ? `<option value="${html(state.to)}" selected>${html(pointName(state.to))}</option>` : ''}
+        ${destinations.map(point => `<option value="${html(point.id)}"${point.id === state.to ? ' selected' : ''}>${html(point.name)}</option>`).join('')}
+        ${state.to !== ANY_EXIT ? `<option value="${ANY_EXIT}">Any mapped exit</option>` : ''}
+      </select></label>
+    <ol class="live-timeline" aria-label="Journey so far">${state.events.map(liveEvent).reverse().join('')}</ol>`;
+  panel.querySelector('.live-unreachable button')?.focus({ preventScroll: true });
+}
+
+function railHtml(rail) {
+  if (rail.error) return `<p class="settings-error">${html(rail.error)}</p>`;
+  if (!rail.journey) return '<p class="live-note">No step-free scheduled trip within two trains and 90 minutes from here.</p>';
+  const { journey } = rail;
+  return `<div class="live-rail"><p><b>${timeText(journey.seconds)}</b> · arrive ${serviceClock(journey.arrival)} · ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'}</p>
+    <p class="live-note">Avoids the elevators out on this journey and ${rail.closedElsewhere} out now at other stations.</p>
+    <ol>${journey.legs.map(leg => leg.type === 'ride' ? `<li>Ride ${html(leg.route)} to ${html(leg.to.stationName)} <small>${serviceClock(leg.start)}</small></li>`
+      : `<li>Walk to ${html(leg.to.name)}${leg.lift ? ` <small>${html(liftLabel(leg.lift))}</small>` : ''}</li>`).join('')}</ol></div>`;
+}
+
+// ---- Connected context graph -------------------------------------------------
+
+const contextColumns = [['journey', 'event'], ['lift'], ['leg'], ['place'], ['service']];
+const contextTitles = ['Journey & events', 'Elevators', 'Pathways that need them', 'Places joined or affected', 'Routes at those platforms'];
+
+function contextLayout(context) {
+  const columns = contextColumns.map(types => context.nodes.filter(node => types.includes(node.type)));
+  const width = 184, gap = 34, rowHeight = 34, top = 30;
+  const rows = Math.max(1, ...columns.map(column => column.length));
+  const place = new Map();
+  columns.forEach((column, index) => column.forEach((node, row) => {
+    // Small graphs centre each column; a tall one keeps them at the top,
+    // where the strip opens, so the journey and its events stay in view.
+    const offset = rows > 5 ? 0 : (rows - column.length) * rowHeight / 2;
+    place.set(node.id, { x: 22 + index * (width + gap), y: top + offset + row * rowHeight, width, height: 26 });
+  }));
+  return { place, width: 22 + columns.length * (width + gap) - gap + 8, height: top + rows * rowHeight + 4 };
+}
+
+function contextNodeText(node) {
+  if (node.type === 'journey') return `You · ${clockText(node.elapsed)}`;
+  if (node.type === 'event') {
+    const delta = node.before != null && node.after != null ? node.after - node.before : null;
+    const change = node.after === null && node.kind !== 'choose' ? ' · cut' : delta ? ` · ${delta > 0 ? '+' : '−'}${clockText(Math.abs(delta))}` : '';
+    if (node.kind === 'fail') return `${liftLabel(node.lift)} ${node.source === 'known' ? 'out at start' : node.discovered ? 'found out' : 'reported'} ${clockText(node.at)}${change}`;
+    if (node.kind === 'reopen') return `${liftLabel(node.lift)} back ${clockText(node.at)}${change}`;
+    if (node.kind === 'retarget') return `New destination ${clockText(node.at)}${change}`;
+    return `${node.choice === 'fastest' ? 'Fastest' : 'Resilient'} plan ${clockText(node.at)}${change}`;
+  }
+  if (node.type === 'lift') return `${node.label} ${{ failed: 'out', resolved: 'back in service', 'what-if': 'what if' }[node.state]}`;
+  if (node.type === 'place' && node.loss) return `${node.label}`;
+  if (node.type === 'leg') return node.label || 'Pathway';
+  return node.label;
+}
+
+// Every node joined to `id` by a chain of links, in both directions.
+function contextChain(context, id) {
+  const seen = new Set([id]);
+  for (const forward of [true, false]) {
+    const queue = [id];
+    while (queue.length) {
+      const here = queue.shift();
+      for (const link of context.links) {
+        const [a, b] = forward ? [link.from, link.to] : [link.to, link.from];
+        if (a === here && !seen.has(b) && !(link.from === 'journey' && !forward)) { seen.add(b); queue.push(b); }
+      }
+    }
+  }
+  return seen;
+}
+
+function showContext() {
+  const strip = $('context-strip');
+  if (!live) return;
+  const { context, queries } = live;
+  const relate = queries.filter(group => /Journey|FailureEvent|LiftNotice|ServicePattern|NEEDS/.test(group.cypher));
+  const ms = relate.reduce((sum, group) => sum + group.ms, 0);
+  const caption = `<div class="context-head"><h3>Connected context</h3>
+    <span>Read back from Relate · ${relate.reduce((sum, group) => sum + group.calls, 0)} Cypher calls on Journey, FailureEvent, Lift, Leg, Point, ServicePattern and LiftNotice nodes · ${ms.toFixed(1)} ms</span></div>`;
+  if (!context.lifts.length && context.nodes.length < 2) {
+    strip.innerHTML = `${caption}<p class="context-empty">No elevator out yet. Report one in the 3D model or the panel, or pick an elevator to see what its failure would cut.</p>`;
+    return;
+  }
+  const hasRoutes = context.nodes.some(item => item.type === 'service');
+  const routeNote = hasRoutes ? '' : live.routesPending ? 'Loading the timetable…'
+    : context.routesKnown === false ? 'No timetable route calls at this station' : context.lifts.length ? 'No route calls at the platforms affected' : '';
+  const { place, width, height } = contextLayout(context);
+  const chain = contextSelection ? contextChain(context, contextSelection) : null;
+  const edge = link => {
+    const a = place.get(link.from), b = place.get(link.to);
+    if (!a || !b) return '';
+    if (a.x === b.x) {
+      // Within one column (the event chain): a bracket on the left edge.
+      const y1 = a.y + a.height / 2, y2 = b.y + b.height / 2;
+      const dim = chain && !(chain.has(link.from) && chain.has(link.to));
+      return `<path class="context-link ${link.type.toLowerCase()}${dim ? ' dim' : ''}" d="M${a.x},${y1} C${a.x - 14},${y1} ${b.x - 14},${y2} ${b.x},${y2}"><title>${link.type}</title></path>`;
+    }
+    const forward = b.x >= a.x;
+    const x1 = forward ? a.x + a.width : a.x, y1 = a.y + a.height / 2;
+    const x2 = forward ? b.x : b.x + b.width, y2 = b.y + b.height / 2;
+    const bend = Math.max(30, Math.abs(x2 - x1) / 2);
+    const dim = chain && !(chain.has(link.from) && chain.has(link.to));
+    return `<path class="context-link ${link.type.toLowerCase()}${dim ? ' dim' : ''}" d="M${x1},${y1} C${x1 + (forward ? bend : -bend)},${y1} ${x2 - (forward ? bend : -bend)},${y2} ${x2},${y2}"><title>${link.type}</title></path>`;
+  };
+  const node = item => {
+    const at = place.get(item.id);
+    const text = contextNodeText(item);
+    const short = text.length > 27 ? text.slice(0, 26) + '…' : text;
+    const classes = ['context-node', item.type, item.state || '', item.use || '', item.loss ? ({ partial: 'partial', slower: 'slower' }[item.loss] || 'cut') : '',
+      item.type === 'event' ? `event-${item.kind}` : item.kind ? item.kind.toLowerCase() : '', item.resolved ? 'resolved' : '',
+      item.id === contextSelection ? 'selected' : '', chain && !chain.has(item.id) ? 'dim' : ''].filter(Boolean).join(' ');
+    return `<g class="${classes}" data-context-node="${html(item.id)}" tabindex="0" role="button" aria-pressed="${item.id === contextSelection}" aria-label="${html(text)}">
+      <rect x="${at.x}" y="${at.y}" width="${at.width}" height="${at.height}" rx="6"/>
+      <text x="${at.x + 9}" y="${at.y + 17}">${html(short)}</text><title>${html(item.name ? `${text} · ${item.name}` : text)}</title></g>`;
+  };
+  const titles = contextColumns.map((_, index) => `<text class="context-column" x="${22 + index * 218}" y="14">${contextTitles[index]}</text>`).join('');
+  strip.innerHTML = `${caption}<div class="context-canvas"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="Context graph">
+      ${titles}${context.links.map(edge).join('')}${context.nodes.map(node).join('')}
+      ${routeNote ? `<text class="context-note" x="${22 + 4 * 218}" y="44">${html(routeNote)}</text>` : ''}</svg></div>
+    <div class="context-detail" aria-live="polite">${contextDetail()}</div>`;
+}
+
+function contextDetail() {
+  const { context, state } = live;
+  const item = context.nodes.find(node => node.id === contextSelection);
+  const fact = lift => context.lifts.find(row => row.lift === lift);
+  const liftSentence = row => {
+    if (row.state === 'resolved') {
+      return `<b>${html(liftLabel(row.lift))}</b> ${html(row.name)} · out at ${clockText(row.failure?.at ?? 0)}, back in service at ${clockText(row.repair?.at ?? 0)}${row.repair?.after != null ? ` · ${timeText(row.repair.after)} to go after it reopened` : ''}`;
+    }
+    const failure = row.failure;
+    const parts = [`<b>${html(liftLabel(row.lift))}</b> ${html(row.name)}`,
+      row.state === 'out' ? (failure ? failure.source === 'known' ? 'already out when the journey started' : `out since ${clockText(failure.at)}${failure.discovered ? ', found on arrival' : ''}` : 'out') : 'in service (what if it failed)',
+      `${row.legs} pathways need it`];
+    if (failure?.before != null || failure?.after !== undefined) parts.push(failure.after == null ? 'left no step-free route from there' : `remaining time ${timeText(failure.before ?? 0)} → ${timeText(failure.after)}`);
+    if (row.wasPlanned) parts.push(`your plan used ${row.wasPlanned} of them before it failed`);
+    if (row.planned) parts.push(`your plan still uses ${row.planned}`);
+    const levelText = { 'cut-off': 'all step-free access', 'no-entry': 'every step-free way in', 'no-exit': 'every step-free way out' };
+    if (row.cuts.length) parts.push(`${row.state === 'out' ? 'removes' : 'would remove'} ${row.cuts.map(cut => `${levelText[cut.level]} at ${html(cut.name)}`).join(', ')}`);
+    if (row.slows?.length) parts.push(`${row.state === 'out' ? 'slows' : 'would slow'} step-free trips at ${row.slows.map(cut => `${html(cut.name)} (up to +${timeText(cut.delay)})`).join(', ')}`);
+    if (row.narrows.length) parts.push(`${row.state === 'out' ? 'reduces' : 'would reduce'} step-free links at ${row.narrows.map(cut => `${html(cut.name)} (${cut.lost} of ${cut.had} lost)`).join(', ')}`);
+    if (row.routes.length) parts.push(`routes at the platforms affected: ${row.routes.map(html).join(', ')}`);
+    if (row.notices) parts.push(`${row.notices} recorded notices in the archive`);
+    return parts.join(' · ');
+  };
+  if (!item) return context.lifts.map(row => `<p>${liftSentence(row)}</p>`).join('');
+  if (item.type === 'lift') return `<p>${liftSentence(fact(item.lift))}</p>`;
+  if (item.type === 'event') {
+    if (item.lift && fact(item.lift)) return `<p>${liftSentence(fact(item.lift))}</p>`;
+    return `<p><b>${html(contextNodeText(item))}</b>${item.after != null ? ` · ${timeText(item.after)} to go after it` : ''}</p>`;
+  }
+  if (item.type === 'leg') return `<p><b>Pathway</b> ${html(pointName(item.from))} → ${html(pointName(item.to))}${item.use ? ` · ${{ walked: 'you walked it', planned: 'on your plan', 'was-planned': 'was on your plan before the failure' }[item.use]}` : ''}</p>`;
+  if (item.type === 'place') return `<p><b>${html(item.label)}</b> ${html(item.kind || 'landing')}${item.loss ? ` · ${{ 'cut-off': 'no step-free access left', 'no-entry': 'no step-free way in', 'no-exit': 'no step-free way out' }[item.loss] || (item.loss === 'slower' ? `step-free trips up to ${timeText(item.delay)} slower` : `${item.lost} of ${item.had} step-free links lost`)}` : ''}${item.point === state.position ? ' · you are here' : ''}
+    ${item.point !== state.position ? `<button type="button" class="text-button" data-live-action="move" data-point="${html(item.point)}">Walk here</button>` : ''}
+    ${['Platform', 'Entrance'].includes(item.kind) && item.point !== state.to ? `<button type="button" class="text-button" data-live-action="retarget" data-to="${html(item.point)}">Make it the destination</button>` : ''}</p>`;
+  if (item.type === 'service') return `<p><b>${html(item.label)}</b> calls at a platform in this chain.</p>`;
+  return `<p>Your journey · ${timeText(state.elapsed)} walked, ${state.closed.length} ${state.closed.length === 1 ? 'elevator' : 'elevators'} out.</p>`;
+}
+
+// Selecting a node in the graph selects the same thing in the 3D model.
+function selectContextNode(id) {
+  contextSelection = contextSelection === id ? '' : id;
+  const item = live.context.nodes.find(node => node.id === contextSelection);
+  liveHighlight = item?.type === 'place' ? item.point : '';
+  if ((item?.type === 'lift' || item?.type === 'event') && item.lift) inspectedLift = item.lift;
+  if (item?.type === 'leg') dependencyEdges.set('compare', item.leg);
+  else dependencyEdges.delete('compare');
+  showChart();
+  if (item && stationScene?.selectionCenter && item.type !== 'place') stationScene.focusSelection(reducedReplay.matches);
+  $('context-strip').querySelector(`[data-context-node="${CSS.escape(contextSelection || id)}"]`)?.focus({ preventScroll: true });
+}
+
+$('context-strip').addEventListener('click', event => {
+  const node = event.target.closest('[data-context-node]');
+  if (node) selectContextNode(node.dataset.contextNode);
+});
+$('context-strip').addEventListener('keydown', event => {
+  const node = event.target.closest('[data-context-node]');
+  if (node && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); selectContextNode(node.dataset.contextNode); }
+});
+$('live-panel').addEventListener('change', event => {
+  if (event.target.matches('[data-live-retarget]')) liveCall({ type: 'retarget', to: event.target.value });
+});
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-live-action], [data-live-start], [data-live-end], [data-live-rail]');
+  if (!button) return;
+  if (button.hasAttribute('data-live-end')) { endLive(); render(); return; }
+  if (button.hasAttribute('data-live-start')) {
+    await liveCall({ type: 'start', armed: button.dataset.arm ? [button.dataset.arm] : [], choice: button.dataset.arm ? 'fastest' : 'resilient' });
+    $('live-panel').querySelector('[data-live-action="step"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.hasAttribute('data-live-rail')) {
+    if (!live || live.rail === 'loading') return;
+    live.rail = 'loading';
+    showLive();
+    const state = live.state;
+    try {
+      const notices = await loadLive().then(status => status?.notices || []).catch(() => []);
+      const rail = await workerCall('journeyRail', { id: station.id, state, at: Math.floor(Date.now() / 1000), notices });
+      if (live?.state === state) live.rail = rail;
+    } catch (error) {
+      if (live?.state === state) live.rail = { error: error.message };
+    }
+    showLive();
+    return;
+  }
+  const { liveAction: type, lift, choice, index, point, to } = button.dataset;
+  const action = { type, ...(lift && { lift }), ...(choice && { choice }), ...(index !== undefined && { index: Number(index) }),
+    ...(point && { point }), ...(to && { to }) };
+  await liveCall(action);
+  ($('live-panel').querySelector(`[data-live-action="${type}"]`) || $('live-panel').querySelector('[data-live-action="step"]'))?.focus({ preventScroll: true });
+});
+
 function render() {
   showSummary();
+  showLive();
   showReplayControls();
   if (!settingsDraft && station) {
     showLifts();
@@ -2841,7 +3296,20 @@ const networkView = setupNetworkView({
   call: (type, payload) => workerCall(type, payload),
   stations: () => stations,
   notices: () => loadLive().then(status => status?.notices || []).catch(() => []),
-  openStation: id => { $('network-dialog').close(); selectStation(id).catch(reportError); }
+  // A rehearsal opens the station on the stretch of the journey inside it and
+  // walks it live, with the elevator set to fail when the rider reaches it.
+  openStation: async (id, rehearsal) => {
+    $('network-dialog').close();
+    try {
+      await selectStation(id, rehearsal ? { from: rehearsal.from, to: rehearsal.to } : {}, rehearsal ? `rehearse:${id}:${rehearsal.lift}` : `station:${id}`, !!rehearsal);
+      if (rehearsal && station?.id === id) {
+        if (view !== 'compare') showView('compare');
+        await liveCall({ type: 'start', from: rehearsal.from, to: rehearsal.to, armed: [rehearsal.lift], choice: 'fastest' });
+      }
+    } catch (error) {
+      reportError(error);
+    }
+  }
 });
 $('open-network').onclick = () => {
   networkView.open();

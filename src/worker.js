@@ -8,6 +8,10 @@ import { bostonTime } from './timetable.js';
 import { journeyPlan, networkAt, networkReach } from './network-journey.js';
 import { repairPlan } from './network-repair.js';
 import { decide } from './agent-decisions.js';
+import { applyAction, finishState, planFrom, startJourney } from './live-journey.js';
+import { contextGraph, writeJourney } from './journey-context.js';
+import { resilientJourney } from './network-resilience.js';
+import { planTimetable } from './timetable.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
 const ready = init({ module_or_path: wasmUrl });
@@ -17,6 +21,7 @@ let archive;
 let seeded;
 let networkSource;
 let networkReady;
+let networkLoaded = false;
 let loadedStatus;
 let liveStatus;
 const execute = (engine, statement, params) => {
@@ -68,6 +73,7 @@ async function open(data, alerts = null, timetableUrl = '') {
   archive = alerts;
   networkSource = timetableUrl;
   networkReady = null;
+  networkLoaded = false;
   loadedStatus = null;
   seeded = new Set();
   return { source: data.source, archive: alerts?.source, stations: stationList(query) };
@@ -112,6 +118,7 @@ async function prepareNetwork() {
         query(statement, params);
         await yieldNetwork();
       }
+      networkLoaded = true;
     })().catch(error => {
       if (owner === db) networkReady = null;
       throw error;
@@ -247,6 +254,80 @@ const tasks = {
     const trace = traced();
     const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
     return { rows: networkReach(network, from, seconds), closed, date, queries: trace.log() };
+  },
+  // One action of a live journey: apply it, replan from where the rider now
+  // stands, write the journey into the graph and read its context back.
+  journey({ id, state, action, focus = '' }) {
+    seedStation(id);
+    const trace = traced();
+    const read = current => getStation(trace.run, id, current.closed, current.pace);
+    let next;
+    let previous = null;
+    if (action.type === 'start' || !state) {
+      trace.run.step('Journey started');
+      next = startJourney({ station: id, from: action.from, to: action.to, budget: action.budget, pace: action.pace, armed: action.armed,
+        choice: action.choice, closed: action.closed || [] });
+    } else {
+      trace.run.step('Plan from where the rider stands');
+      const graph = read(state);
+      const plan = planFrom(graph, state);
+      previous = plan;
+      trace.run.step(`Journey action: ${action.type}`);
+      next = action.type === 'refresh' ? state : applyAction(graph, state, plan, action);
+    }
+    const graph = read(next);
+    finishState(graph, next);
+    trace.run.step('Replan from the current position');
+    const plan = planFrom(graph, next);
+    // Each change of knowledge records what the remaining journey was just
+    // before it, from the same place, and what it is now.
+    for (const item of next.events.slice(state ? state.events.length : 0)) {
+      if (!['fail', 'reopen', 'retarget', 'choose'].includes(item.kind)) continue;
+      const known = { ...next, closed: state?.closed || [], to: item.kind === 'retarget' ? state.to : next.to,
+        choice: item.kind === 'choose' ? state.choice : next.choice };
+      const before = planFrom(read(known), known);
+      Object.assign(item, { remainingBefore: before.route?.seconds ?? null, worstBefore: before.route?.worst ?? null,
+        remainingAfter: plan.route?.seconds ?? null, worstAfter: plan.route?.worst ?? null });
+    }
+    trace.run.step('Journey written to the graph');
+    writeJourney(trace.run, next, plan);
+    trace.run.step('Context graph read back');
+    const context = contextGraph(trace.run, graph, next, { focus });
+    // The routes calling at each platform come with the bundled timetable,
+    // loaded in the background on the first journey step.
+    const routesPending = !!networkSource && !networkLoaded;
+    if (routesPending) prepareNetwork().catch(() => {});
+    return { state: next, plan, context, routesPending, changed: !!previous, queries: trace.log() };
+  },
+  async networkWait() {
+    await prepareNetwork();
+    return true;
+  },
+  // From where the rider stands, by train: the schedule now, with the
+  // journey's elevators out in this station and every elevator out now
+  // anywhere on the network (live MBTA alerts or the captured snapshot).
+  async journeyRail({ id, state, at, notices = [] }, signal) {
+    await prepareNetwork();
+    signal.throwIfAborted();
+    const trace = traced();
+    const elsewhere = closedLifts(notices);
+    const closed = [...new Set([...elsewhere, ...state.closed.map(lift => `${id}/${lift}`)])];
+    const { network, seconds, date } = networkAt(trace.run, at, closed, state.pace);
+    const targets = state.to === '@exit'
+      ? new Set(getStation(trace.run, id).points.filter(point => point.accessible && point.kind === 'Entrance' && point.id !== state.origin).map(point => point.id))
+      : new Set([state.to]);
+    const path = planTimetable(network, state.position, targets, seconds, { maxRides: 2, horizon: 5400 });
+    return { journey: path ? journeyPlan(network, state.position, new Set([path.end]), seconds, { maxRides: 2, horizon: 5400 }) : null, date,
+      closedElsewhere: elsewhere.filter(key => !key.startsWith(`${id}/`)).length, queries: trace.log() };
+  },
+  async networkResilient({ from, station, at, notices = [] }, signal) {
+    await prepareNetwork();
+    signal.throwIfAborted();
+    seedStation(station);
+    const trace = traced();
+    const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
+    const exits = new Set(getStation(trace.run, station).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
+    return { result: resilientJourney(network, from, exits, seconds), closed, date, queries: trace.log() };
   },
   async repairs({ at, notices = [] }, signal) {
     await prepareNetwork();

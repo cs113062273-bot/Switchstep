@@ -205,12 +205,15 @@ function restoration(station, from, target, closed) {
  * finishes by B. An earlier arrival dominates a later one at the same
  * point, so each bound is solved by ordinary label-setting Dijkstra.
  */
-export function analyze(station, from, to, maxExtra = 60) {
+export function analyze(station, from, to, maxExtra = 60, { anyOrigin = false } = {}) {
   const availableEndpoints = endpoints(station);
   const target = new Set(to === ANY_EXIT
     ? availableEndpoints.filter(point => point.kind === 'Entrance' && point.id !== from).map(point => point.id)
     : availableEndpoints.filter(point => point.id === to).map(point => point.id));
-  if (!availableEndpoints.some(point => point.id === from) || !target.size || target.has(from)) {
+  // A rider partway through a live journey can stand on any mapped point,
+  // such as an elevator landing; the station views start at an endpoint.
+  const origins = anyOrigin ? station.points : availableEndpoints;
+  if (!origins.some(point => point.id === from) || !target.size || target.has(from)) {
     throw new Error('Choose two different mapped places to plan a route.');
   }
   const active = station.edges.filter(edge => !edge.closed);
@@ -263,7 +266,7 @@ export function analyze(station, from, to, maxExtra = 60) {
   return { fastest, recommended, minimumRobust: recommended.worst, baseline: null, impacts };
 }
 
-export function routeFrontier(station, from, to, result) {
+export function routeFrontier(station, from, to, result, options) {
   if (!result.fastest) return [];
   const rows = [result.fastest];
   let current = result.recommended;
@@ -273,7 +276,7 @@ export function routeFrontier(station, from, to, result) {
     rows.unshift(current);
     const end = current.seconds - result.fastest.seconds - 1;
     if (end < 0) break;
-    current = analyze(station, from, to, end).recommended;
+    current = analyze(station, from, to, end, options).recommended;
   }
   return rows.reverse().map(route => ({ ...route, extra: route.seconds - result.fastest.seconds }));
 }

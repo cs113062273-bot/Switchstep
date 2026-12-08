@@ -100,6 +100,49 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       <p class="network-meta">${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied · Choose a station to plan the journey to it</p></section>`;
   }
 
+  // The stretch of a journey inside one station around an elevator: from the
+  // point where the rider enters the station (entrance or platform) to where
+  // they leave it. A rehearsal walks that stretch live in the 3D model.
+  function stretch(legs, liftKeyIndex) {
+    const station = legs[liftKeyIndex].station;
+    let start = liftKeyIndex, end = liftKeyIndex;
+    while (start > 0 && legs[start - 1].type === 'walk' && legs[start - 1].station === station) start--;
+    while (end < legs.length - 1 && legs[end + 1].type === 'walk' && legs[end + 1].station === station) end++;
+    return { station, from: legs[start].from.id, to: legs[end].to.id };
+  }
+
+  let rehearsals = [];
+  function resilienceHtml({ result }, from) {
+    if (!result) return '';
+    const { fastest, resilient, same, singlePoints, maxExtra, feasible, checks, recoveries } = result;
+    const worstText = route => route.worst == null
+      ? `<span class="single-point">stranded by ${route.attempts.filter(item => item.arrival == null).map(item => `#${html(item.lift)}`).join(', ')}</span>`
+      : `worst ${timeText(route.worst - route.departure)}`;
+    const card = (route, title, chosen) => `<div class="${chosen ? 'chosen' : ''}"><small>${title}</small>
+      <b>${timeText(route.seconds)}</b><small>arrive ${serviceClock(route.arrival)} · ${worstText(route)}</small>
+      ${route.worstAvoidable != null && route.worst == null ? `<small>avoidable failures: worst ${timeText(route.worstAvoidable - route.departure)}</small>` : ''}</div>`;
+    rehearsals = [];
+    const rows = resilient.attempts.map(item => {
+      const index = resilient.legs.findIndex(leg => leg.type === 'walk' && leg.lift === item.lift && leg.station === item.station);
+      const segment = index >= 0 ? stretch(resilient.legs, index) : null;
+      if (segment) rehearsals.push({ ...segment, lift: item.lift });
+      return `<tr><td>#${html(item.lift)}</td><td>${html(item.stationName || '')}</td><td>${serviceClock(item.reachedAt)}</td>
+        <td>${item.arrival == null ? `<span class="single-point">no step-free way on${item.unavoidable ? ' · every journey needs it' : ''}</span>`
+          : `${item.delay > 0 ? `+${timeText(item.delay)}` : 'no delay'}${item.turnback ? ' · rides out and back' : ''}`}</td>
+        <td>${segment ? `<button type="button" class="text-button" data-rehearse="${rehearsals.length - 1}">Rehearse in 3D</button>` : ''}</td></tr>`;
+    }).join('');
+    return `<section class="network-card network-resilience">
+      <h3>If an elevator fails on the way</h3>
+      <p>Each elevator on the journey is assumed out when the rider reaches it; the planner then looks again from that landing, at that time, walking back or riding out and back if needed.</p>
+      <div class="network-compare">${card(fastest, 'Earliest journey', same)}${same ? '' : card(resilient, `Resilient journey${resilient.avoids.length ? ` · avoids #${resilient.avoids.map(html).join(', #')}` : ''}`, true)}</div>
+      ${same ? `<p class="network-meta">No journey arriving within ${Math.round(maxExtra / 60)} minutes of the earliest has a smaller worst case: the earliest journey is also the resilient one.</p>` : ''}
+      ${feasible ? '' : `<p class="network-turn" role="note">Every journey within ${Math.round(maxExtra / 60)} minutes of the earliest can be stranded by an elevator that some later journey avoids.</p>`}
+      ${singlePoints.length ? `<p class="network-turn" role="note">Single point of failure: ${singlePoints.map(item => `#${html(item.lift)} at ${html(item.stationName)}`).join(', ')}. No step-free journey from this entrance avoids it; check it before leaving.</p>` : ''}
+      <table><thead><tr><th>Elevator</th><th>Station</th><th>Reached</th><th>If it is out</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="network-meta">Exact minimax for this model, over every journey with at most three trains that arrives within ${Math.round(maxExtra / 60)} minutes of the earliest: one elevator fails, found on arrival; recovery is the earliest replan from that landing with one train more. ${checks} bounded searches, ${recoveries} recoveries planned.</p>
+    </section>`;
+  }
+
   async function search(event) {
     event.preventDefault();
     const fromStation = body.querySelector('#net-from').value;
@@ -119,7 +162,15 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
         call('networkReach', { from: entrance, at, notices: status })
       ]);
       if (current !== token) return;
-      result.innerHTML = journeyHtml(journey, from, toStation) + reachHtml(reach, from);
+      result.innerHTML = journeyHtml(journey, from, toStation) +
+        (journey.journey ? '<div id="network-resilience"><p class="network-meta" role="status">Testing each elevator on the way…</p></div>' : '') + reachHtml(reach, from);
+      if (journey.journey) {
+        call('networkResilient', { from: entrance, station: toStation, at, notices: status }).then(resilience => {
+          if (current === token) body.querySelector('#network-resilience').innerHTML = resilienceHtml(resilience, from);
+        }, error => {
+          if (current === token) body.querySelector('#network-resilience').innerHTML = `<p class="settings-error">Elevator failures could not be tested: ${html(error.message)}</p>`;
+        });
+      }
     } catch (error) {
       if (current === token) result.innerHTML = `<p class="settings-error" role="alert">The network journey could not be planned: ${html(error.message)}</p>`;
     } finally {
@@ -144,6 +195,11 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   body.addEventListener('click', event => {
     const open = event.target.closest('[data-open-station]');
     if (open) return openStation(open.dataset.openStation);
+    const rehearse = event.target.closest('[data-rehearse]');
+    if (rehearse) {
+      const item = rehearsals[Number(rehearse.dataset.rehearse)];
+      if (item) return openStation(item.station, item);
+    }
     const to = event.target.closest('[data-to-station]');
     if (to) {
       body.querySelector('#net-to').value = to.dataset.toStation;

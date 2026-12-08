@@ -24,7 +24,7 @@ export function pointInfo(network, id) {
   return point ? { id, name: point.name, kind: point.kind, station: point.station, stationName: point.stationName } : { id, name: id };
 }
 
-function describe(network, path) {
+export function describeLegs(network, path) {
   const legs = [];
   for (const step of path.edges) {
     if (step.type === 'ride') {
@@ -48,7 +48,7 @@ export function journeyPlan(network, from, targets, seconds, { horizon = NETWORK
   if (!goals.size) return null;
   const path = planTimetable(network, from, goals, seconds, { maxRides, horizon });
   if (!path) return null;
-  const legs = describe(network, path);
+  const legs = describeLegs(network, path);
   return {
     from: pointInfo(network, from), to: pointInfo(network, path.end), departure: seconds, arrival: path.arrival,
     seconds: path.seconds, rides: path.rides, legs

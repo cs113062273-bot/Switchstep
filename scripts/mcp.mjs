@@ -11,9 +11,13 @@ import { repairPlan } from '../src/network-repair.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from '../src/recovery.js';
 import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from '../src/live.js';
 import { nativeGraph } from './native.mjs';
+import { resilientJourney } from '../src/network-resilience.js';
+import { applyAction, finishState, planFrom, startJourney } from '../src/live-journey.js';
+import { contextGraph, writeJourney } from '../src/journey-context.js';
 
 const path = process.argv[2] || fileURLToPath(new URL('../store/mbta.rl', import.meta.url));
-const { query } = nativeGraph(path, true);
+const store = nativeGraph(path, true);
+const { query } = store;
 const server = new McpServer({ name: 'switchstep', version: '0.1.0' });
 const response = value => ({
   content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
@@ -507,6 +511,108 @@ server.registerTool('plan_network_repairs', {
       platformsServed: plan.plan.served, restored },
     stranded: plan.stranded.map(row => ({ platform: row.name, station: row.station, stationId: row.station_id })),
     singleLiftOrder: plan.ranking.map(row => ({ lift: row.lift, label: lift(row.lift), restored: row.restored })) });
+});
+
+server.registerTool('plan_resilient_network_journey', {
+  title: 'Step-free journey between stations that holds up if an elevator fails',
+  description: `Like plan_network_journey, but each elevator on the journey is assumed out when the rider reaches it, at origin, transfer or destination; from that landing at that time the planner looks again (walking back, another elevator, or riding out and back). Returns the journey with the earliest worst case among all journeys (at most three trains) arriving within 15 minutes of the earliest: exact minimax for that model, by binary search over the worst case with a constrained earliest-arrival search. Elevators that every journey from the entrance needs are reported as single points of failure and left out of the comparison. ${scope} Decided by the graph; read answer.`,
+  inputSchema: { from_station: stationParam, from_entrance: placeParam('Starting'), to_station: stationParam },
+  annotations: liveOnly
+}, async ({ from_station: fromInput, from_entrance: entranceInput, to_station: toInput }) => {
+  const fromStation = stationId(fromInput, [entranceInput]);
+  const toStation = stationId(toInput);
+  const from = placeId(getStation(query, fromStation), entranceInput, 'from');
+  const live = await liveNotices();
+  const { network, seconds, closed, date } = networkNow(live.notices);
+  const exits = new Set(getStation(query, toStation).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
+  if (!exits.size) throw new Error(`${toStation} has no mapped step-free street entrance.`);
+  const result = resilientJourney(network, from, exits, seconds);
+  if (!result) {
+    return response({ source: liveSource(live), scheduleDate: date, scope, fromStation, from, toStation, status: 'none',
+      answer: `No step-free journey to ${toStation} within three hours and three trains.`, closedNow: closed });
+  }
+  const view = route => ({
+    leave: clock(route.departure), arrive: clock(route.arrival), minutes: Math.round(route.seconds / 6) / 10, rides: route.rides,
+    worstArrival: route.worst == null ? null : clock(route.worst), avoids: route.avoids,
+    ifElevatorOut: route.attempts.map(item => ({ lift: item.lift, station: item.stationName, reached: clock(item.reachedAt),
+      arrival: item.arrival == null ? null : clock(item.arrival), delayMinutes: item.delay == null ? null : Math.round(item.delay / 6) / 10,
+      ridesOutAndBack: item.turnback, everyJourneyNeedsIt: !!item.unavoidable }))
+  });
+  const chosen = result.resilient;
+  const worst = route => route.worst == null ? 'a failure there leaves no step-free way on' : `worst case arrival ${clock(route.worst)}`;
+  const single = result.singlePoints.map(item => `#${item.lift} at ${item.stationName}`);
+  const answer = (result.same
+    ? `The earliest journey is also the resilient one: no journey within 15 minutes of it has a smaller worst case. Arrive ${clock(chosen.arrival)}, ${worst(chosen)}.`
+    : `Take the resilient journey${chosen.avoids.length ? ` that skips #${chosen.avoids.join(', #')}` : ''}: arrive ${clock(chosen.arrival)} (earliest ${clock(result.fastest.arrival)}); with one avoidable elevator out on arrival, worst ${chosen.worstAvoidable == null ? 'stranded' : clock(chosen.worstAvoidable)} against ${result.fastest.worstAvoidable == null ? 'stranded' : clock(result.fastest.worstAvoidable)}.`)
+    + (single.length ? ` Single point of failure: ${single.join(', ')}; check it before leaving.` : '');
+  return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, toStation,
+    status: 'found', answer, resilient: view(chosen), earliest: view(result.fastest), sameJourney: result.same,
+    singlePointsOfFailure: result.singlePoints.map(item => ({ lift: item.lift, station: item.stationName })),
+    method: 'exact minimax over journeys within 15 minutes of the earliest', boundedSearches: result.checks, closedNow: closed });
+});
+
+// A journey through one station, walked step by step. The journey is written
+// into the graph inside a transaction that is rolled back, so the context is
+// read with the same Cypher the browser uses and the store is left unchanged.
+const actionSchema = z.object({
+  type: z.enum(['step', 'lift', 'finish', 'move', 'relocate', 'back', 'fail', 'arm', 'reopen', 'retarget', 'choose', 'fallback'])
+    .describe('step: one pathway; lift: to the next elevator landing (or ride it and go on); finish: to the destination; move: walk to point over open step-free pathways (refused if there is none); relocate: correct the position to point without walking; back: undo one pathway; fail: elevator out now; arm: elevator fails when reached; reopen; retarget: new destination; choose: resilient or fastest; fallback: take fallback number index'),
+  lift: z.string().optional(), point: z.string().optional(), to: z.string().optional(),
+  choice: z.enum(['resilient', 'fastest']).optional(), index: z.number().int().optional()
+});
+server.registerTool('walk_station_journey', {
+  title: 'Walk a journey through a station, with elevators failing on the way',
+  description: 'Starts at an entrance or platform and applies the actions in order. After each action the plan is solved again from where the rider stands (minimax: least worst case if an elevator ahead fails on arrival), keeping the pathways already walked and every elevator reported out. Returns the timeline, where the rider is, the plan from there, fallbacks when no step-free route is left, and the context graph of each elevator out (pathways needing it, places it cuts, routes at those platforms, recorded notices). Decided by the graph; read answer.',
+  inputSchema: { station: stationParam, from: placeParam('Starting'), to: placeParam('Destination'),
+    actions: z.array(actionSchema).max(40).describe('Actions in order.'), choice: z.enum(['resilient', 'fastest']).optional(),
+    closed: z.array(z.string()).optional().describe('Lift IDs already out when the journey starts.') },
+  annotations: readOnly
+}, async ({ station: stationInput, from: fromInput, to: toInput, actions, choice = 'resilient', closed = [] }) => {
+  const station = stationId(stationInput, [fromInput, toInput]);
+  const data = getStation(query, station);
+  const from = placeId(data, fromInput, 'from');
+  const to = placeId(data, toInput, 'to');
+  const lifts = stationLifts(station);
+  for (const lift of closed) if (!lifts.has(lift)) throw new Error(`Unknown lift at ${data.name}: ${lift}. Lifts: ${[...lifts].join(', ')}`);
+  let state = startJourney({ station, from, to, choice, closed });
+  const refused = [];
+  const read = current => getStation(query, station, current.closed, current.pace);
+  for (const action of actions) {
+    if (action.lift && !lifts.has(action.lift)) throw new Error(`Unknown lift at ${data.name}: ${action.lift}. Lifts: ${[...lifts].join(', ')}`);
+    const graph = read(state);
+    const next = applyAction(graph, state, planFrom(graph, state), action);
+    if (next.notice?.kind === 'unreachable') refused.push({ action: action.type, point: next.notice.point, reason: 'no open step-free pathway from the current position' });
+    for (const item of next.events.slice(state.events.length)) {
+      if (item.kind !== 'fail') continue;
+      const known = { ...next, closed: state.closed };
+      item.remainingBefore = planFrom(read(known), known).route?.seconds ?? null;
+    }
+    state = finishState(read(next), next);
+  }
+  const graph = read(state);
+  const plan = planFrom(graph, state);
+  store.connection.begin();
+  let context;
+  try {
+    writeJourney(query, state, plan);
+    context = contextGraph(query, graph, state);
+  } finally {
+    store.connection.rollback();
+  }
+  const name = id => data.points.find(point => point.id === id)?.name || id;
+  const remaining = plan.route?.seconds;
+  const answer = state.arrived ? `Arrived at ${name(state.position)} after ${minutes(state.elapsed)}.`
+    : plan.route ? `At ${name(state.position)} after ${minutes(state.elapsed)}; ${minutes(remaining)} to go on the ${state.choice} plan${plan.route.worst == null ? ', and an elevator ahead failing would leave no step-free way on' : plan.route.worst > remaining ? `, ${minutes(plan.route.worst)} if an elevator ahead fails` : ''}.`
+    : `At ${name(state.position)}: no step-free route to ${name(to)} from here. ${plan.options.length ? `Fallbacks: ${plan.options.map((option, index) => `${index}: ${option.kind === 'exit' ? `leave by ${name(option.to)}` : `re-enter at ${name(option.from)}`}`).join('; ')}.` : 'No other doorway is reachable step-free.'}${plan.restoration ? ` Reopening #${plan.restoration.facilities.join(' and #')} would reconnect it.` : ''}`;
+  return response({ station, status: state.arrived ? 'arrived' : plan.route ? 'on_route' : 'cut', answer,
+    position: { id: state.position, name: name(state.position) }, elapsedSeconds: state.elapsed, closed: state.closed,
+    timeline: state.events.map(item => ({ kind: item.kind, at: item.at, lift: item.lift, place: name(item.to || item.position),
+      remainingBefore: item.remainingBefore, discovered: item.discovered })),
+    plan: plan.route ? { seconds: remaining, worstSeconds: plan.route.worst, lifts: [...new Set(plan.route.edges.map(edge => edge.facility).filter(Boolean))],
+      steps: plan.route.edges.map(edge => ({ to: name(edge.to), seconds: edge.seconds, lift: edge.facility || null })) } : null,
+    alternatives: plan.frontier.map(row => ({ seconds: row.seconds, worstSeconds: row.worst, lifts: row.lifts })),
+    fallbacks: plan.options.map((option, index) => ({ index, kind: option.kind, place: name(option.kind === 'exit' ? option.to : option.from), seconds: option.seconds })),
+    refused, context: context.lifts });
 });
 
 await server.connect(new StdioServerTransport());
