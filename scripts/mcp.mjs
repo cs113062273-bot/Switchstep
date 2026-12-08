@@ -5,7 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { archivedScenario, dependenceCypher, getStation, searchWaypoints, stationAlerts, stationList } from '../src/graph.js';
 import { analyze, endpoints, stationImpact } from '../src/routing.js';
-import { archiveDetour } from '../src/timetable.js';
+import { archiveDetour, bostonTime, serviceClock } from '../src/timetable.js';
+import { journeyPlan, networkAt, networkReach, pointInfo } from '../src/network-journey.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from '../src/recovery.js';
 import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from '../src/live.js';
 import { nativeGraph } from './native.mjs';
@@ -407,6 +408,68 @@ server.registerTool('check_trip_now', {
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, station, from, to, status: trip.status, answer,
     usualSeconds: trip.usualSeconds, seconds: trip.seconds, closedOnUsualRoute: trip.lifts, closedAtStation: trip.closed,
     alternative: trip.alternative, alerts: live.notices.filter(notice => notice.station === station).map(({ id, lift, title }) => ({ id, lift, title })) });
+});
+
+// Journeys across the network. Closures are lift keys ("station/lift") for every
+// station; the network is rebuilt only when the service day or the closures change.
+let owners = null;
+const liftOwners = () => owners ||= new Map(stations.flatMap(item => getStation(query, item.id).lifts.map(lift => [lift.id, item.id])));
+let networkMemo = null;
+function networkNow(notices) {
+  const owner = liftOwners();
+  const closed = [...new Set(notices.filter(notice => owner.has(notice.lift)).map(notice => `${owner.get(notice.lift)}/${notice.lift}`))].sort();
+  const at = Math.floor(Date.now() / 1000);
+  const { date, seconds } = bostonTime(at);
+  const key = `${date}|${closed.join(',')}`;
+  if (networkMemo?.key !== key) networkMemo = { key, network: networkAt(query, at, closed).network, closed, date };
+  return { ...networkMemo, seconds };
+}
+const clock = seconds => serviceClock(seconds);
+const scope = 'Rapid transit, light rail and the Silver Line on the MBTA schedule, wheelchair-accessible trips only. Bus routes and commuter rail are not modelled.';
+
+server.registerTool('plan_network_journey', {
+  title: 'Step-free journey from one station to another, now',
+  description: `Earliest step-free journey from an entrance in one station to a street exit of another, departing now, with the elevators out now left out everywhere. ${scope} status: found or none. Decided by the graph; read answer.`,
+  inputSchema: { from_station: stationParam, from_entrance: placeParam('Starting'), to_station: stationParam },
+  annotations: liveOnly
+}, async ({ from_station: fromInput, from_entrance: entranceInput, to_station: toInput }) => {
+  const fromStation = stationId(fromInput, [entranceInput]);
+  const toStation = stationId(toInput);
+  const from = placeId(getStation(query, fromStation), entranceInput, 'from');
+  const live = await liveNotices();
+  const { network, seconds, closed, date } = networkNow(live.notices);
+  const exits = new Set(getStation(query, toStation).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
+  if (!exits.size) throw new Error(`${toStation} has no mapped step-free street entrance.`);
+  const journey = journeyPlan(network, from, exits, seconds);
+  const closedText = closed.length ? `${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied` : 'no lift closed now';
+  const answer = journey
+    ? `Step-free, ${minutes(journey.seconds)}: leave ${clock(journey.departure)}, arrive ${clock(journey.arrival)} at ${journey.to.name}, ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'} (${closedText}).`
+    : `No step-free journey to ${toStation} within three hours and three trains (${closedText}).`;
+  const legs = journey?.legs.map(leg => leg.type === 'ride'
+    ? { type: 'ride', route: leg.route, headsign: leg.headsign, from: leg.from.stationName, to: leg.to.stationName, leave: clock(leg.start), arrive: clock(leg.end) }
+    : { type: 'walk', from: leg.from.name, to: leg.to.name, seconds: leg.seconds, lift: leg.lift, station: leg.station });
+  return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, toStation,
+    status: journey ? 'found' : 'none', answer, seconds: journey?.seconds ?? null, rides: journey?.rides ?? null, legs: legs ?? [],
+    closedNow: closed });
+});
+
+server.registerTool('network_reach', {
+  title: 'Stations reachable step-free from an entrance, now',
+  description: `For each other station, the earliest step-free arrival at one of its street exits from the given entrance, departing now, within three hours and three trains, with the elevators out now left out. ${scope} Decided by the graph; read answer.`,
+  inputSchema: { from_station: stationParam, from_entrance: placeParam('Starting') },
+  annotations: liveOnly
+}, async ({ from_station: fromInput, from_entrance: entranceInput }) => {
+  const fromStation = stationId(fromInput, [entranceInput]);
+  const from = placeId(getStation(query, fromStation), entranceInput, 'from');
+  const live = await liveNotices();
+  const { network, seconds, closed, date } = networkNow(live.notices);
+  const rows = networkReach(network, from, seconds);
+  const reached = rows.filter(row => row.reached);
+  const within = limit => reached.filter(row => row.seconds <= limit * 60).length;
+  const answer = `${reached.length} of ${rows.length} stations reachable step-free within three hours; ${within(30)} within 30 minutes and ${within(60)} within an hour (${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied).`;
+  return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, status: 'ok', answer,
+    closedNow: closed, reachable: rows.map(row => ({ station: row.station, name: row.name, reached: row.reached,
+      minutes: row.seconds == null ? null : Math.round(row.seconds / 6) / 10, rides: row.rides, arrival: row.arrival == null ? null : clock(row.arrival) })) });
 });
 
 await server.connect(new StdioServerTransport());

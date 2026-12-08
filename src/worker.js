@@ -5,6 +5,7 @@ import { HYBRID, archivedScenario, getStation, ingestAlerts, ingestCatalog, inge
 import { endpoints } from './routing.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
+import { journeyPlan, networkAt, networkReach } from './network-journey.js';
 import { decide } from './agent-decisions.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
@@ -118,6 +119,23 @@ async function prepareNetwork() {
   return networkReady;
 }
 
+// Lift keys ("station/lift") of the closures in effect now, for the whole network.
+function closedLifts(notices) {
+  const owner = new Map(snapshot.stations.flatMap(station => station.lifts.map(lift => [lift.id, station.id])));
+  return [...new Set(notices.filter(notice => owner.has(notice.lift)).map(notice => `${owner.get(notice.lift)}/${notice.lift}`))].sort();
+}
+
+// The timetable network changes with the service day and the closures in effect,
+// not with the clock, so consecutive journey and reach requests share one build.
+let networkCache = null;
+function networkNow(run, at, notices) {
+  const closed = closedLifts(notices);
+  const { date, seconds } = bostonTime(at);
+  const key = `${date}|${closed.join(',')}`;
+  if (networkCache?.key !== key) networkCache = { key, network: networkAt(run, at, closed).network, closed, date };
+  return { ...networkCache, seconds };
+}
+
 const tasks = {
   async sample({ url, archiveUrl, timetableUrl }) {
     const read = async url => {
@@ -129,6 +147,12 @@ const tasks = {
     return open(data, alerts, timetableUrl);
   },
   import: ({ bytes }) => open(parseFeed(new Uint8Array(bytes))),
+  // A prebuilt region snapshot (scripts/build-region.mjs), loaded like an imported feed.
+  async region({ url }) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('The region snapshot could not be loaded.');
+    return open(await response.json());
+  },
   station({ id }) {
     const station = stationData(id);
     return { ...station, choices: endpoints(station), alerts: stationAlerts(query, id) };
@@ -191,6 +215,29 @@ const tasks = {
       return { decision, ms: Math.round((performance.now() - started) * 10) / 10 };
     });
     return { results, queries: trace.log() };
+  },
+  // Step-free journeys across the network (rapid transit, light rail, Silver Line).
+  async networkEntrances({ station }) {
+    await prepareNetwork();
+    seedStation(station);
+    return getStation(query, station).points.filter(point => point.accessible && point.kind === 'Entrance');
+  },
+  async networkJourney({ from, station, at, notices = [] }, signal) {
+    await prepareNetwork();
+    signal.throwIfAborted();
+    seedStation(station);
+    const trace = traced();
+    const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
+    const exits = new Set(getStation(trace.run, station).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
+    const journey = journeyPlan(network, from, exits, seconds);
+    return { journey, closed, date, queries: trace.log() };
+  },
+  async networkReach({ from, at, notices = [] }, signal) {
+    await prepareNetwork();
+    signal.throwIfAborted();
+    const trace = traced();
+    const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
+    return { rows: networkReach(network, from, seconds), closed, date, queries: trace.log() };
   },
   network() {
     for (const station of snapshot.stations) seedStation(station.id);

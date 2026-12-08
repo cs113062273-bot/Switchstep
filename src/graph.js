@@ -209,7 +209,7 @@ export function networkData(query, date, previous, at, station, closed, pace) {
   const effective = timeVarying ? [] : query(`MATCH (s:Station)-[:HAS_LIFT]->(f:Lift)<-[:CLOSES]-(n:LiftNotice)
     WHERE s.id <> $station AND n.start <= $at AND $at < n.end
     RETURN DISTINCT f.key AS key`, { at, station }).map(row => row.key);
-  const edges = query(networkEdgesCypher, { closed: effective.concat(closed.map(id => `${station}/${id}`)), pace });
+  const edges = query(networkEdgesCypher, { closed: effective.concat(closed.map(id => id.includes('/') ? id : `${station}/${id}`)), pace });
   const notices = timeVarying ? query(`MATCH (f:Lift)<-[:CLOSES]-(n:LiftNotice)
     RETURN f.key AS key, n.id AS id, n.start AS start, n.end AS end ORDER BY start, key`) : undefined;
   const points = query(`MATCH (s:Station)-[:HAS_POINT]->(p:Point)

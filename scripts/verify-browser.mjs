@@ -526,8 +526,73 @@ try {
     assert.equal(await page.locator('#station-title').innerText(), name);
     await page.close();
   }
+  // Across the network, riders' field reports (GitHub Issues, stubbed here so no
+  // real issue is created), the Greater Sydney region, and the two display fixes.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(30_000);
+    watch(page);
+    const issues = [{ number: 7, title: '[field] Lift #903: out (Haymarket)', body: 'Note: stuck at the top landing\nSeen at: 2026-12-07T18:00:00Z', created_at: '2026-12-07T18:05:00Z', html_url: 'https://github.com/cs113062273-bot/Switchstep/issues/7' }];
+    await page.route('https://api.github.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(issues) }));
+    await page.route('https://api-v3.mbta.com/**', route => route.abort());
+    await page.goto(base);
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await page.locator('#open-network').waitFor();
+    assert(await page.locator('#open-network').isVisible(), 'Across the network should appear on the sample');
+    await page.locator('#open-network').click();
+    const network = page.locator('#network-body');
+    await page.locator('#network-dialog[open]').waitFor();
+    await network.locator('#net-from').selectOption({ label: 'South Station' });
+    await page.waitForFunction(() => !document.querySelector('#net-entrance')?.disabled);
+    await network.locator('#net-entrance').selectOption({ index: 1 });
+    await network.locator('#net-to').selectOption({ label: 'Harvard' });
+    await network.getByRole('button', { name: 'Find a step-free journey' }).click();
+    await network.locator('#network-result .network-card').first().waitFor();
+    assert.match(await network.locator('#network-result').innerText(), /Step-free from South Station[\s\S]*reachable in three hours/);
+    await page.screenshot({ path: fileURLToPath(new URL('21-network-dialog.png', screenshots)) });
+    await page.keyboard.press('Escape');
+    // Today: riders' reports from the stubbed issue, and the pre-filled submit link.
+    const today = page.locator('#open-today');
+    await page.route('https://api-v3.mbta.com/**', route => route.abort());
+    await page.reload();
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await today.waitFor();
+    await page.waitForFunction(() => /\d/.test(document.querySelector('#today-label')?.textContent || ''));
+    await today.click();
+    const body = page.locator('#today-body');
+    await body.locator('#report-form').waitFor();
+    assert.match(await body.innerText(), /Riders’ reports[\s\S]*903/);
+    await body.locator('[name=lift]').fill('903');
+    await body.locator('[name=note]').fill('Test note');
+    const [popup] = await Promise.all([page.waitForEvent('popup'), body.getByRole('button', { name: 'Write the report on GitHub' }).click()]);
+    // Signed out, GitHub sends the rider to login first; the pre-filled issue rides in return_to.
+    assert.match(popup.url(), /^https:\/\/github\.com\//);
+    assert.match(decodeURIComponent(popup.url()), /issues\/new\?labels=field-report/);
+    assert.match(decodeURIComponent(popup.url()), /Lift\+%23903/);
+    await popup.close();
+    await page.screenshot({ path: fileURLToPath(new URL('22-reports.png', screenshots)) });
+    await page.close();
+  }
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(30_000);
+    watch(page);
+    await page.goto(base);
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await page.locator('#open-data').click();
+    await page.locator('#load-region').click();
+    // The button itself names Transport for NSW, so wait for the loaded count instead.
+    await page.waitForFunction(() => /^222 stations/.test(document.querySelector('#station-count')?.textContent || ''), null, { timeout: 60_000 });
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    assert.match(await page.locator('#attribution').innerText(), /Transport for NSW/);
+    assert.doesNotMatch(await page.locator('#attribution').innerText(), /Imported GTFS · Imported GTFS/);
+    assert(await page.locator('#open-network').isHidden(), 'Across the network is for the Boston sample only');
+    assert(await page.locator('#open-today').isHidden(), 'Elevators-out button is for the Boston sample only');
+    await page.screenshot({ path: fileURLToPath(new URL('23-region-sydney.png', screenshots)) });
+    await page.close();
+  }
   assert.deepEqual(failures, []);
-  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, the live elevator view with its snapshot fallback, and recorded agent runs re-run in the browser.');
+  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, the live elevator view with its snapshot fallback, recorded agent runs re-run in the browser, the across-the-network journey and reach, the rider report form with its pre-filled GitHub link, and the Greater Sydney region loaded from Tools.');
 } finally {
   await browser.close();
 }

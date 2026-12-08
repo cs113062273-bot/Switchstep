@@ -72,6 +72,21 @@ try {
   assert.equal(assembly.status, 'UNREACHABLE');
   const exit = await call('plan_step_free_transfer', { station: 'Orient Heights', from: '15879', to: '@exit', closed: ['715'] });
   assert(exit.exit?.id && exit.answer.includes(exit.exit.name));
+  // Across the network: the journey's legs chain station to station, and the
+  // reach list covers the other stations once each.
+  const network = await call('plan_network_journey', { from_station: 'Downtown Crossing', from_entrance: 'Washington St', to_station: 'Harvard' });
+  assert.equal(network.toStation, 'place-harsq');
+  if (network.status === 'found') {
+    assert(network.rides >= 1 && network.legs.some(leg => leg.type === 'ride'));
+    assert.equal(network.legs.reduce((sum, leg) => sum + (leg.type === 'walk' ? leg.seconds : 0), 0) > 0, true);
+    assert.match(network.answer, /^Step-free, /);
+  } else assert.match(network.answer, /^No step-free journey/);
+  const reach = await call('network_reach', { from_station: 'Downtown Crossing', from_entrance: 'Washington St' });
+  const names = reach.reachable.map(row => row.station);
+  assert.equal(new Set(names).size, names.length);
+  assert(!names.includes('place-dwnxg'));
+  assert(reach.reachable.every(row => row.reached ? row.minutes >= 0 : row.minutes === null));
+  console.log(`Across the network: Downtown Crossing to Harvard is ${network.status} (${network.answer}); ${reach.answer}`);
   console.log(`Elevators out now: ${now.elevatorsOut} closures, ${now.stations.length} mapped stations; a trip given a made-up station ID is read as Broadway and checked (${usual.status}); a prefix of Ashmont's ID with Assembly's doorway, platform and lifts is read as Assembly; @exit names the exit it chose (${exit.exit.name}).`);
 } finally {
   await client.close();

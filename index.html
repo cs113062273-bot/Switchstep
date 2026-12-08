@@ -22,6 +22,7 @@
       </nav>
       <div class="top-actions">
         <button class="top-tool today-tool" id="open-today" type="button" aria-haspopup="dialog" hidden><i class="live-dot" aria-hidden="true"></i><span id="today-label">Elevators out now</span></button>
+        <button class="top-tool" id="open-network" type="button" aria-haspopup="dialog" hidden><span data-icon="examples"></span> Across the network</button>
         <button class="top-tool" id="open-agent" type="button" aria-haspopup="dialog" hidden><span data-icon="agent"></span> Agent runs</button>
         <button class="top-tool" id="open-examples" type="button" aria-haspopup="dialog" disabled><span data-icon="examples"></span> Examples</button>
         <button class="top-tool" id="open-data" type="button" aria-haspopup="dialog" disabled><span data-icon="tools"></span> Tools</button>
@@ -142,6 +143,10 @@
     <div class="modal-head"><h2 id="today-title">Elevators out now</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close elevators out now"></button></div>
     <div id="today-body" class="today-body"></div>
   </dialog>
+  <dialog id="network-dialog" class="workbench-dialog" aria-labelledby="network-title">
+    <div class="modal-head"><h2 id="network-title">Across the network</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close across the network"></button></div>
+    <div id="network-body" class="network-body"></div>
+  </dialog>
   <dialog id="agent-dialog" class="workbench-dialog" aria-labelledby="agent-title">
     <div class="modal-head"><h2 id="agent-title">Agent runs</h2><button type="button" class="icon-button" data-close-dialog data-icon="close" aria-label="Close agent runs"></button></div>
     <div id="agent-body" class="agent-body"></div>
@@ -198,6 +203,7 @@
       <h3>Data imports</h3>
       <div class="data-actions">
         <button class="button subtle" id="import-button" type="button"><span data-icon="upload"></span> Import GTFS</button>
+        <button class="button subtle" id="load-region" type="button">Greater Sydney, Transport for NSW</button>
         <input id="import-file" type="file" accept=".zip,application/zip" hidden>
         <div id="status-control" class="data-actions" hidden>
           <button type="button" id="import-status" class="button subtle">Import MBTA alert JSON</button>

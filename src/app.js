@@ -7,6 +7,8 @@ import { drawProfile, timeText } from './profile.js';
 import { ANY_EXIT, backupRoute, modelAvailable, sharedRoute } from './routing.js';
 import { MBTA_ALERTS } from './alert-snapshot.js';
 import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from './live.js';
+import { setupNetworkView } from './network-view.js';
+import { compareReports, fetchReports, REPORT_REPO, REPORT_STATUSES, reportUrl } from './field-reports.js';
 import { serviceClock } from './timetable.js';
 import { connectivityMatrix, directions, frontierChart, html, railDiagram, relationRows, stationRouteDiagram } from './analysis-ui.js';
 
@@ -248,8 +250,10 @@ function setupSource(payload, isSample) {
   $('station-count').textContent = `${stations.length} stations with mapped elevators`;
   $('attribution').innerHTML = sample
     ? `<strong>Station data</strong> <a href="https://www.mass.gov/lists/mbta-and-transit-data-for-developers" target="_blank" rel="noopener">MassDOT / MBTA</a> · <a href="${html(source.terms)}" target="_blank" rel="noopener">Data terms</a> · GTFS snapshot`
-    : `<strong>Station data</strong> ${html(source.name)} · Imported GTFS`;
+    : `<strong>Station data</strong> ${html(source.name)}${source.name === 'Imported GTFS' ? '' : ' · Imported GTFS'}`;
   $('live-alerts').hidden = !sample;
+  $('open-network').hidden = !sample;
+  $('open-today').hidden = !sample;
   engineStatus('Relate WASM');
   cases();
 }
@@ -2519,6 +2523,28 @@ $('share').onclick = async () => {
 };
 $('report').onclick = exportBrief;
 $('import-button').onclick = () => $('import-file').click();
+$('load-region').onclick = async () => {
+  $('load-region').disabled = true;
+  $('data-error').hidden = true;
+  $('workspace').inert = true;
+  setNotice('Loading Greater Sydney from Transport for NSW…');
+  try {
+    const url = new URL(`${import.meta.env.BASE_URL}data/regions/greater-sydney.json`, document.baseURI).href;
+    const payload = await workerCall('region', { url });
+    selectedCase = -1;
+    settingsDraft = null;
+    $('data-dialog').close();
+    setupSource(payload, false);
+    await selectStation(payload.stations.find(s => s.lifts)?.id || payload.stations[0].id);
+    setNotice(`${payload.stations.length} stations in Greater Sydney, CC BY 4.0 from Transport for NSW.`, 'success');
+  } catch (error) {
+    setNotice('');
+    reportDataError(error);
+  } finally {
+    $('load-region').disabled = false;
+    $('workspace').inert = false;
+  }
+};
 $('import-file').onchange = async event => {
   const [file] = event.target.files;
   if (!file) return;
@@ -2569,10 +2595,11 @@ function loadLive(force = false) {
     const auditUrl = new URL(`${import.meta.env.BASE_URL}data/alert-audit.json`, document.baseURI).href;
     const historyUrl = new URL(`${import.meta.env.BASE_URL}data/notice-history.json`, document.baseURI).href;
     const readJson = url => fetch(url).then(response => response.ok ? response.json() : null).catch(() => null);
-    const [status, audit, history] = await Promise.all([fetchLiveAlerts(fallback), readJson(auditUrl), readJson(historyUrl)]);
+    const [status, audit, history, reports] = await Promise.all([fetchLiveAlerts(fallback), readJson(auditUrl), readJson(historyUrl),
+      fetchReports().catch(error => ({ failed: error.message }))]);
     const result = await workerCall('live', { at: status.at, notices: status.notices, trips: savedTrips() });
     if (liveLoading === request) {
-      liveStatus = { ...status, result, audit, history };
+      liveStatus = { ...status, result, audit, history, reports: Array.isArray(reports) ? reports : [], reportsFailed: reports?.failed || '' };
       showTodayButton();
       if ($('today-dialog').open) showToday();
     }
@@ -2686,7 +2713,38 @@ function showToday() {
       </ul>
       ${liveStatus.audit ? `<p class="audit-note">Since ${html(liveStatus.audit.period[0].slice(0, 4))}, <strong>${liveStatus.audit.missingStrandedPlatform} of ${liveStatus.audit.judged.toLocaleString('en-US')}</strong> recorded MBTA elevator alerts that strand a platform left that platform out, all at ${liveStatus.audit.lifts} elevators: ${liveStatus.audit.top.map(item => `${html(item.name)} (${item.alerts}, ${item.first.slice(0, 4)}–${item.last.slice(0, 4)})`).join(', ')}. <a href="https://github.com/cs113062273-bot/Switchstep/blob/main/docs/alert-audit.md" target="_blank" rel="noopener">Alert audit ${icon('external')}</a></p>` : ''}
     </section>
+    ${reportsHtml(liveStatus, notices)}
     ${liveStatus.history?.months?.length ? noticeHistoryHtml(liveStatus.history) : ''}`;
+}
+
+// Riders' reports: public GitHub issues (src/field-reports.js), compared with the
+// official closures. Switchstep never writes an issue itself: the form opens a
+// pre-filled issue on GitHub for the rider to submit with their own account.
+const stationNameById = id => stations.find(item => item.id === id)?.name || '';
+function reportsHtml(status, notices) {
+  const closed = new Set(notices.map(notice => notice.lift));
+  const rows = compareReports(status.reports || [], closed);
+  const verdictText = {
+    confirms: 'Confirms the official closure', new: 'Not in the official feed', contradicts: 'Working, but the official feed lists it out',
+    agrees: 'Working; the official feed agrees', unverified: 'Not sure'
+  };
+  const list = rows.length ? `<ul class="field-list">${rows.map(row => `<li data-verdict="${row.verdict}">
+      <strong>#${html(row.lift)}</strong> ${row.station ? html(row.station) : html(stationNameById(notices.find(notice => notice.lift === row.lift)?.station) || '')}
+      <span class="field-status">${html(REPORT_STATUSES[row.status])}</span>
+      <small>${html(verdictText[row.verdict])} · <a href="${html(row.url)}" target="_blank" rel="noopener">issue #${html(row.number)}</a>${row.note ? ` · “${html(row.note)}”` : ''}</small>
+    </li>`).join('')}</ul>` : '<p class="today-empty">No open reports.</p>';
+  return `<section class="today-section" aria-labelledby="reports-title">
+      <h3 id="reports-title">Riders’ reports</h3>
+      <p class="today-empty">Public GitHub issues in ${html(REPORT_REPO)}, read anonymously. MBTA does not check them. ${status.reportsFailed ? `They could not be read now: ${html(status.reportsFailed)}.` : ''}</p>
+      ${list}
+      <form class="report-form" id="report-form">
+        <label><span>Lift number</span><input name="lift" required inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" placeholder="e.g. 903"></label>
+        <label><span>What you saw</span><select name="status">${Object.entries(REPORT_STATUSES).map(([value, label]) => `<option value="${value}">${html(label)}</option>`).join('')}</select></label>
+        <label class="report-note"><span>Note (optional)</span><input name="note" maxlength="300" placeholder="Platform, time, what the lift looked like"></label>
+        <button class="button subtle" type="submit">Write the report on GitHub</button>
+        <p class="report-hint">Opens a new GitHub issue in a new tab. You need a GitHub account to submit it; it is public and shows your account name.</p>
+      </form>
+    </section>`;
 }
 
 // Notices by month and year from the MBTA LAMP archive (scripts/notice-history.py).
@@ -2736,6 +2794,26 @@ async function openLive(id, from, to) {
   await selectStation(id, { from: from || undefined, to: to || undefined, followSnapshot: true }, `live:${id}:${from || ''}:${to || ''}`, true);
 }
 
+const networkView = setupNetworkView({
+  call: (type, payload) => workerCall(type, payload),
+  stations: () => stations,
+  notices: () => loadLive().then(status => status?.notices || []).catch(() => []),
+  openStation: id => { $('network-dialog').close(); selectStation(id).catch(reportError); }
+});
+$('open-network').onclick = () => {
+  networkView.open();
+  $('network-dialog').showModal();
+};
+$('today-body').addEventListener('submit', event => {
+  const form = event.target.closest('#report-form');
+  if (!form) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  const lift = String(data.get('lift') || '').trim();
+  if (!/^\d{1,6}$/.test(lift)) return form.querySelector('[name=lift]').focus();
+  const notice = liveStatus?.notices.find(item => item.lift === lift);
+  window.open(reportUrl({ lift, status: data.get('status'), station: notice ? stationNameById(notice.station) : '', note: data.get('note') || '' }), '_blank', 'noopener');
+});
 $('open-today').onclick = () => {
   showToday();
   $('today-dialog').showModal();
