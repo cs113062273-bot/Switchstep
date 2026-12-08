@@ -212,3 +212,6 @@ button.relation-node[aria-pressed="true"] { border-color: #057159; background: v
 .query-runs td small { display: block; color: var(--muted) }
 .query-runs code { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap }
 .rail-leg-list li.wait-leg b { color: #8a5a00 }
+
+/* Failure-weighted average on the risk frontier. */
+.risk-likely { margin: 6px 0 0; font-size: 13px; color: var(--muted) }

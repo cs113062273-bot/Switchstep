@@ -7,6 +7,7 @@ import { archivedScenario, dependenceCypher, getStation, searchWaypoints, statio
 import { analyze, endpoints, stationImpact } from '../src/routing.js';
 import { archiveDetour, bostonTime, serviceClock } from '../src/timetable.js';
 import { journeyPlan, networkAt, networkReach, pointInfo } from '../src/network-journey.js';
+import { repairPlan } from '../src/network-repair.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from '../src/recovery.js';
 import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from '../src/live.js';
 import { nativeGraph } from './native.mjs';
@@ -470,6 +471,42 @@ server.registerTool('network_reach', {
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, status: 'ok', answer,
     closedNow: closed, reachable: rows.map(row => ({ station: row.station, name: row.name, reached: row.reached,
       minutes: row.seconds == null ? null : Math.round(row.seconds / 6) / 10, rides: row.rides, arrival: row.arrival == null ? null : clock(row.arrival) })) });
+});
+
+// Which closed lifts to reopen first. The network is built with every lift open once
+// per service day; the closures in effect now are applied as a filter on walks.
+let openMemo = null;
+server.registerTool('plan_network_repairs', {
+  title: 'Which closed elevators to repair first, across the network',
+  description: `For the elevators out now, the order of repair that restores the most platforms with a step-free way in and out, measured on the schedule's routes and ignoring the clock. ${scope} Decided by the graph; read answer. A plan is an upper bound: check any trip with plan_network_journey.`,
+  inputSchema: { budget: z.number().int().min(1).max(5).optional().describe('How many lifts can be reopened together. Default 3.') },
+  annotations: liveOnly
+}, async ({ budget = 3 }) => {
+  const live = await liveNotices();
+  const owner = liftOwners();
+  const closed = [...new Set(live.notices.filter(notice => owner.has(notice.lift)).map(notice => `${owner.get(notice.lift)}/${notice.lift}`))].sort();
+  const at = Math.floor(Date.now() / 1000);
+  const { date } = bostonTime(at);
+  if (openMemo?.date !== date) openMemo = { date, network: networkAt(query, at, []).network };
+  const name = key => stations.find(item => item.id === key.split('/')[0])?.name || key.split('/')[0];
+  const lift = key => `#${key.split('/')[1]} at ${name(key)}`;
+  const plan = repairPlan(openMemo.network, closed, { budget });
+  const lost = plan.allOpen - plan.current;
+  const restored = plan.restoredByPlan;
+  const stranded = plan.stranded.map(row => `${row.name} at ${row.station}`);
+  const strandedText = stranded.length ? ` Stranded now: ${stranded.join('; ')}.` : '';
+  const reopenText = plan.plan.reopen.length
+    ? `Reopening ${plan.plan.reopen.map(lift).join(' and ')} restores ${restored} of them${plan.plan.reopen.length < plan.plan.budget ? ', the fewest lifts that restore the most' : ''}.`
+    : 'Reopening any ' + plan.plan.budget + ' of them restores none of them.';
+  const answer = closed.length === 0
+    ? 'No elevator is out now, so there is nothing to repair.'
+    : `${closed.length} ${closed.length === 1 ? 'elevator is' : 'elevators are'} out now, leaving ${lost} platform${lost === 1 ? '' : 's'} with no step-free way in or out.${strandedText} ${reopenText}`;
+  return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, status: 'ok', answer,
+    closedNow: closed, platformsServedAllOpen: plan.allOpen, platformsServedNow: plan.current, platformsStrandedNow: lost,
+    plan: { budget: plan.plan.budget, reopen: plan.plan.reopen.map(key => ({ lift: key, label: lift(key) })), method: plan.plan.method,
+      platformsServed: plan.plan.served, restored },
+    stranded: plan.stranded.map(row => ({ platform: row.name, station: row.station, stationId: row.station_id })),
+    singleLiftOrder: plan.ranking.map(row => ({ lift: row.lift, label: lift(row.lift), restored: row.restored })) });
 });
 
 await server.connect(new StdioServerTransport());

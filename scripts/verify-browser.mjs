@@ -481,6 +481,7 @@ try {
     const flag = await body.locator('.live-flag').first().innerText();
     assert.match(flag, /lists Braintree[\s\S]*leaves out[\s\S]*Ashmont[\s\S]*#831/);
     assert.match(await body.innerText(), /outside the mapped pathways|Salem/);
+    assert.match(await body.innerText(), /Repair order, across the network[\s\S]*Stranded now|No platform is stranded/);
     await body.locator('#copy-bulletin').click();
     await body.getByRole('button', { name: 'Bulletin copied' }).waitFor();
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Step-free status, MBTA[\s\S]*No step-free way in or out\r?\n- JFK\/UMass: [\s\S]*leaves out [\s\S]*Outside the mapped pathways: Salem/);

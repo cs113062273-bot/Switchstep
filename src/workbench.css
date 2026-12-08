@@ -464,3 +464,8 @@
 .report-form input, .report-form select { min-height: 32px; border: 1px solid #c9d3d6; border-radius: 7px; padding: 4px 8px; font: inherit; font-weight: 400; background: #fff; min-width: 0 }
 .report-hint { grid-column: 1 / -1; margin: 0; color: #4b5d64; font-size: 12px }
 @media (max-width: 760px) { .report-form { grid-template-columns: 1fr } }
+
+/* Repair order across the network (Elevators out now). */
+.repair-summary { margin: 0 0 .6rem; line-height: 1.45; }
+.repair-list { margin: 0 0 .5rem; padding-left: 1.4rem; display: grid; gap: .25rem; }
+.repair-list small { color: var(--muted, #5b6b78); margin-left: .35rem; }

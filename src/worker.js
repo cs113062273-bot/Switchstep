@@ -6,6 +6,7 @@ import { endpoints } from './routing.js';
 import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from './recovery.js';
 import { bostonTime } from './timetable.js';
 import { journeyPlan, networkAt, networkReach } from './network-journey.js';
+import { repairPlan } from './network-repair.js';
 import { decide } from './agent-decisions.js';
 import { parseMbtaAlertSnapshot } from './alert-snapshot.js';
 
@@ -136,6 +137,14 @@ function networkNow(run, at, notices) {
   return { ...networkCache, seconds };
 }
 
+// Every lift open, for the service day: the repair order filters the closures on it.
+let openNetwork = null;
+function openNow(run, at) {
+  const { date } = bostonTime(at);
+  if (openNetwork?.date !== date) openNetwork = { date, network: networkAt(run, at, []).network };
+  return openNetwork.network;
+}
+
 const tasks = {
   async sample({ url, archiveUrl, timetableUrl }) {
     const read = async url => {
@@ -238,6 +247,22 @@ const tasks = {
     const trace = traced();
     const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
     return { rows: networkReach(network, from, seconds), closed, date, queries: trace.log() };
+  },
+  async repairs({ at, notices = [] }, signal) {
+    await prepareNetwork();
+    signal.throwIfAborted();
+    const trace = traced();
+    const closed = closedLifts(notices);
+    const plan = repairPlan(openNow(trace.run, at), closed, { budget: 3 });
+    const names = new Map(snapshot.stations.map(station => [station.id, station.name]));
+    const label = key => { const [station, lift] = key.split('/'); return { key, lift, station: names.get(station) || station }; };
+    return {
+      closed: closed.map(label), allOpen: plan.allOpen, current: plan.current, restored: plan.restoredByPlan,
+      stranded: plan.stranded.map(row => ({ platform: row.name, station: row.station })),
+      reopen: plan.plan.reopen.map(label), method: plan.plan.method, budget: plan.plan.budget,
+      ranking: plan.ranking.slice(0, 5).map(row => ({ ...label(row.lift), restored: row.restored })),
+      queries: trace.log()
+    };
   },
   network() {
     for (const station of snapshot.stations) seedStation(station.id);

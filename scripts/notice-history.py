@@ -49,12 +49,12 @@ years = (
     .sort("year")
 )
 # Elevators with the most distinct notices, for the chronic-notice list.
-per_lift = (
+per_lift_all = (
     pairs.group_by("lift")
     .agg(pl.col("id").n_unique().alias("alerts"), pl.col("month").min().alias("first"), pl.col("month").max().alias("last"))
     .sort(["alerts", "lift"], descending=[True, False])
-    .head(10)
 )
+per_lift = per_lift_all.head(10)
 total_alerts = frame["id"].n_unique()
 total_elevators = frame["lift"].n_unique()
 through = pl.scan_parquet(sys.argv[1]).select(pl.from_epoch(pl.col("created_timestamp").max(), time_unit="s")).collect().item()
@@ -84,6 +84,8 @@ out = {
     "months": series.to_dicts(),
     "years": years.to_dicts(),
     "chronic": chronic,
+    # Every elevator's count of distinct closure alerts, for failure-weighted route choice.
+    "liftAlerts": {row["lift"]: row["alerts"] for row in per_lift_all.to_dicts()},
 }
 with open(sys.argv[2], "w", encoding="utf-8") as handle:
     json.dump(out, handle, ensure_ascii=False, separators=(",", ":"))

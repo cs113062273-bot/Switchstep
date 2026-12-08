@@ -11,6 +11,7 @@ import { setupNetworkView } from './network-view.js';
 import { compareReports, fetchReports, REPORT_REPO, REPORT_STATUSES, reportUrl } from './field-reports.js';
 import { serviceClock } from './timetable.js';
 import { connectivityMatrix, directions, frontierChart, html, railDiagram, relationRows, stationRouteDiagram } from './analysis-ui.js';
+import { failureExposure } from './failure-weight.js';
 
 const $ = id => document.getElementById(id);
 const icons = {
@@ -930,6 +931,14 @@ $('frontier-view').addEventListener('change', async ({ target }) => {
   if (view === 'frontier' && document.activeElement === document.body) $('risk-budget')?.focus({ preventScroll: true });
 });
 
+// Notices per elevator, 2019–2026 (public/data/notice-history.json), for the
+// failure-weighted route choice. Until it loads, the frontier shows no average.
+let liftAlerts = null;
+fetch(new URL(`${import.meta.env.BASE_URL}data/notice-history.json`, document.baseURI).href)
+  .then(response => response.ok ? response.json() : null)
+  .then(history => { liftAlerts = history?.liftAlerts || {}; if (view === 'frontier') showFrontier(); })
+  .catch(() => { liftAlerts = {}; });
+
 function showFrontier() {
   const panel = $('frontier-view');
   const rows = result?.frontier || [];
@@ -948,6 +957,16 @@ function showFrontier() {
   const applied = routeSignature(row) === routeSignature(plannedRoute());
   const lifts = [...new Set(row.edges.map(edge => edge.facility).filter(Boolean))];
   const saved = rows[0].worst == null || row.worst == null ? null : rows[0].worst - row.worst;
+  const exposure = item => liftAlerts ? failureExposure(item, liftAlerts) : null;
+  const averageText = item => {
+    const found = exposure(item);
+    if (!found) return '…';
+    if (!found.lifts) return 'No elevator on this route';
+    if (found.expected == null) return 'Can disconnect';
+    return found.disconnectShare > 0 ? `${timeText(found.expected)} · ${Math.round(found.disconnectShare * 100)}% disconnect` : timeText(found.expected);
+  };
+  const chosen = exposure(row);
+  const mostLikely = chosen?.mostLikely?.alerts ? `#${chosen.mostLikely.lift}, noticed ${chosen.mostLikely.alerts} times since 2019` : null;
   panel.innerHTML = `<header class="analysis-title"><h2>Time and risk frontier</h2><p>Worst-case journey time when one elevator fails on arrival</p></header>
     <div class="risk-workspace ${rows.length === 1 ? 'single-risk' : ''}">
       ${rows.length > 1 ? `<div>${frontierChart(rows, riskIndex, label)}</div>` : ''}
@@ -960,7 +979,10 @@ function showFrontier() {
             rows[0].worst == null && row.worst != null ? '<div><dt>Connectivity</dt><dd class="gain">Stays connected</dd></div>' : ''}
           <div><dt>Normal journey</dt><dd>${timeText(row.seconds)}</dd></div>
           <div><dt>Worst case</dt><dd>${row.worst == null ? 'No path' : timeText(row.worst)}</dd></div>
+          <div><dt>Average if one lift fails</dt><dd>${averageText(row)}</dd></div>
+          ${rows.length > 1 && row !== rows[0] && rows[0].attempts?.length ? `<div><dt>Fastest route, average if one lift fails</dt><dd>${averageText(rows[0])}</dd></div>` : ''}
         </dl>
+        ${mostLikely ? `<p class="risk-likely">Most often failing on this route: ${html(mostLikely)}. The average weights each lift by how often it has been noticed.</p>` : ''}
         ${row.worst == null ? '<p>A single elevator outage can disconnect this route.</p>' : ''}
         <h4>Required lifts</h4><p>${lifts.length ? html(lifts.map(liftText).join(' · ')) : 'None'}</p>
         ${applied ? '' : `<button type="button" class="button accent" data-apply-risk>Use this route</button>
@@ -968,8 +990,8 @@ function showFrontier() {
       </section>
     </div>
     ${rows.length > 1 ? `<details class="analysis-extra"><summary>Frontier data</summary>
-      <table class="frontier-table"><thead><tr><th scope="col">Route</th><th scope="col">Normal</th><th scope="col">Extra</th><th scope="col">Worst case</th></tr></thead>
-      <tbody>${rows.map((item, index) => `<tr><th scope="row"><button type="button" class="text-button" data-risk="${index}" aria-pressed="${riskIndex === index}">${html(label(item))}</button></th><td>${timeText(item.seconds)}</td><td>${positiveTime(item.extra)}</td><td>${item.worst == null ? 'Can disconnect' : timeText(item.worst)}</td></tr>`).join('')}</tbody></table>
+      <table class="frontier-table"><thead><tr><th scope="col">Route</th><th scope="col">Normal</th><th scope="col">Extra</th><th scope="col">Worst case</th><th scope="col">Average if one lift fails</th></tr></thead>
+      <tbody>${rows.map((item, index) => `<tr><th scope="row"><button type="button" class="text-button" data-risk="${index}" aria-pressed="${riskIndex === index}">${html(label(item))}</button></th><td>${timeText(item.seconds)}</td><td>${positiveTime(item.extra)}</td><td>${item.worst == null ? 'Can disconnect' : timeText(item.worst)}</td><td>${averageText(item)}</td></tr>`).join('')}</tbody></table>
     </details>` : ''}`;
 }
 
@@ -2598,8 +2620,9 @@ function loadLive(force = false) {
     const [status, audit, history, reports] = await Promise.all([fetchLiveAlerts(fallback), readJson(auditUrl), readJson(historyUrl),
       fetchReports().catch(error => ({ failed: error.message }))]);
     const result = await workerCall('live', { at: status.at, notices: status.notices, trips: savedTrips() });
+    const repairs = await workerCall('repairs', { at: status.at, notices: status.notices }).catch(() => null);
     if (liveLoading === request) {
-      liveStatus = { ...status, result, audit, history, reports: Array.isArray(reports) ? reports : [], reportsFailed: reports?.failed || '' };
+      liveStatus = { ...status, result, repairs, audit, history, reports: Array.isArray(reports) ? reports : [], reportsFailed: reports?.failed || '' };
       showTodayButton();
       if ($('today-dialog').open) showToday();
     }
@@ -2713,8 +2736,28 @@ function showToday() {
       </ul>
       ${liveStatus.audit ? `<p class="audit-note">Since ${html(liveStatus.audit.period[0].slice(0, 4))}, <strong>${liveStatus.audit.missingStrandedPlatform} of ${liveStatus.audit.judged.toLocaleString('en-US')}</strong> recorded MBTA elevator alerts that strand a platform left that platform out, all at ${liveStatus.audit.lifts} elevators: ${liveStatus.audit.top.map(item => `${html(item.name)} (${item.alerts}, ${item.first.slice(0, 4)}–${item.last.slice(0, 4)})`).join(', ')}. <a href="https://github.com/cs113062273-bot/Switchstep/blob/main/docs/alert-audit.md" target="_blank" rel="noopener">Alert audit ${icon('external')}</a></p>` : ''}
     </section>
+    ${repairsHtml(liveStatus.repairs)}
     ${reportsHtml(liveStatus, notices)}
     ${liveStatus.history?.months?.length ? noticeHistoryHtml(liveStatus.history) : ''}`;
+}
+
+// Repair order across the network (src/network-repair.js): which closed lifts to
+// reopen first, measured on the schedule's routes with the clock ignored.
+function repairsHtml(repairs) {
+  if (!repairs?.closed?.length) return '';
+  const lost = repairs.allOpen - repairs.current;
+  const stranded = repairs.stranded.length
+    ? `Stranded now: ${repairs.stranded.map(row => `${html(row.platform)} at ${html(row.station)}`).join('; ')}.`
+    : 'No platform is stranded by these closures.';
+  const plan = repairs.reopen.length
+    ? `Reopen ${repairs.reopen.map(row => `#${html(row.lift)} at ${html(row.station)}`).join(' and ')} first: it restores ${repairs.restored} ${repairs.restored === 1 ? 'platform' : 'platforms'}.`
+    : 'Reopening any lift restores no platform.';
+  return `<section class="today-section" aria-labelledby="repairs-title">
+      <h3 id="repairs-title">Repair order, across the network</h3>
+      <p class="repair-summary"><strong>${lost}</strong> ${lost === 1 ? 'platform has' : 'platforms have'} no step-free way in or out because of these closures. ${stranded} ${plan}</p>
+      <ol class="repair-list">${repairs.ranking.map(row => `<li><b>#${html(row.lift)}</b> ${html(row.station)} <small>${row.restored ? `alone restores ${row.restored}` : 'alone restores none'}</small></li>`).join('')}</ol>
+      <p class="today-empty">Counted on the timetable's routes and ignoring the clock, with a step-free way in and out for each platform. The trip planner checks any particular trip at its departure time.</p>
+    </section>`;
 }
 
 // Riders' reports: public GitHub issues (src/field-reports.js), compared with the
