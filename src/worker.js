@@ -257,7 +257,13 @@ const tasks = {
   },
   // One action of a live journey: apply it, replan from where the rider now
   // stands, write the journey into the graph and read its context back.
-  journey({ id, state, action, focus = '' }) {
+  async journey({ id, state, action, focus = '' }, signal) {
+    // Capture the initial graph only after the bundled timetable is ready,
+    // so its looping snapshot does not change when loading finishes later.
+    if ((!state || action.type === 'start') && networkSource && !networkLoaded) {
+      try { await prepareNetwork(); } catch { /* the journey remains usable without timetable data */ }
+      signal.throwIfAborted();
+    }
     seedStation(id);
     const trace = traced();
     const read = current => getStation(trace.run, id, current.closed, current.pace);
@@ -292,12 +298,40 @@ const tasks = {
     trace.run.step('Journey written to the graph');
     writeJourney(trace.run, next, plan);
     trace.run.step('Context graph read back');
-    const context = contextGraph(trace.run, graph, next, { focus });
+    // An armed failure is an explicit rehearsal. Preview its consequences
+    // without treating it as an actual closure before the rider arrives.
+    const preview = focus || next.armed[0] || plan.route?.edges.find(edge => edge.facility)?.facility || '';
+    const context = contextGraph(trace.run, graph, next, { focus: preview });
+    // Build a separate, fixed illustration of a failure. It has its own graph
+    // identity and never changes the rider's actual journey or closures.
+    let illustration = null;
+    if (action.type === 'start' || !state) {
+      const lift = next.armed.find(id => plan.route?.edges.some(edge => edge.facility === id))
+        || plan.route?.edges.find(edge => edge.facility)?.facility || preview;
+      if (lift && !next.closed.includes(lift)) {
+        const rehearsal = { ...next, armed: [lift] };
+        let example = applyAction(graph, rehearsal, plan, { type: 'finish' });
+        if (!example.closed.includes(lift)) example = applyAction(graph, rehearsal, plan, { type: 'fail', lift });
+        const failedGraph = read(example);
+        const after = planFrom(failedGraph, example);
+        const failure = example.events.findLast(event => event.kind === 'fail' && event.lift === lift);
+        if (failure) {
+          const beforeState = { ...example, closed: next.closed };
+          const before = planFrom(read(beforeState), beforeState);
+          Object.assign(failure, { remainingBefore: before.route?.seconds ?? null, remainingAfter: after.route?.seconds ?? null,
+            worstAfter: after.route?.worst ?? null });
+        }
+        trace.run.step('Illustrative failure written to the graph');
+        writeJourney(trace.run, example, after, 'context-illustration');
+        trace.run.step('Illustrative failure context read back');
+        illustration = { state: example, context: contextGraph(trace.run, failedGraph, example, { id: 'context-illustration', focus: lift }) };
+      }
+    }
     // The routes calling at each platform come with the bundled timetable,
     // loaded in the background on the first journey step.
     const routesPending = !!networkSource && !networkLoaded;
     if (routesPending) prepareNetwork().catch(() => {});
-    return { state: next, plan, context, routesPending, changed: !!previous, queries: trace.log() };
+    return { state: next, plan, context, illustration, routesPending, changed: !!previous, queries: trace.log() };
   },
   async networkWait() {
     await prepareNetwork();

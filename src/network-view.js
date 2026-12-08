@@ -3,7 +3,7 @@
 // in the next three hours. Both use the schedule and the closures in effect now.
 import { html } from './analysis-ui.js';
 import { timeText } from './profile.js';
-import { serviceClock } from './timetable.js';
+import { bostonTime, serviceClock } from './timetable.js';
 
 const MINUTES = [30, 60];
 
@@ -32,12 +32,32 @@ export function turnbacks(legs) {
 // A journey whose resilient plan differs from the fastest one.
 const EXAMPLE = { from: 'place-pktrm', entrance: 'door-pktrm-elevatorwb', to: 'place-aport' };
 
+// Interpret the form in Boston local time, independently of the device zone.
+function bostonEpoch(value) {
+  if (!value) return Math.floor(Date.now() / 1000);
+  const match = /^(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)$/.exec(value);
+  if (!match) throw new Error('Choose a valid departure date and time.');
+  const wanted = Date.parse(`${match[1]}T${match[2]}:${match[3]}:00Z`);
+  let epoch = wanted / 1000;
+  for (let i = 0; i < 3; i++) {
+    const actual = bostonTime(epoch);
+    const local = Date.parse(`${actual.date}T00:00:00Z`) / 1000 + actual.seconds;
+    epoch += wanted / 1000 - local;
+  }
+  const actual = bostonTime(epoch);
+  if (actual.date !== match[1] || actual.seconds !== Number(match[2]) * 3600 + Number(match[3]) * 60) {
+    throw new Error('That local time does not exist in Boston. Choose another time.');
+  }
+  return epoch;
+}
+
 export function setupNetworkView({ call, stations, notices, openStation }) {
   const body = document.getElementById('network-body');
   const byId = () => new Map(stations().map(station => [station.id, station]));
   const nameOf = id => byId().get(id)?.name || id;
   let entrances = [];
   let token = 0;
+  let exampleMode = false;
 
   function options(rows, selected, placeholder) {
     return `${placeholder ? `<option value="">${html(placeholder)}</option>` : ''}${rows.map(row =>
@@ -47,14 +67,15 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   function render(state = {}) {
     const list = [...stations()].sort((a, b) => a.name.localeCompare(b.name));
     body.innerHTML = `
-      <p class="network-intro">Step-free journeys across the network on the schedule in effect now: rapid transit, light rail and the Silver Line, wheelchair-accessible trips only. A lift that is closed now is left out everywhere.</p>
+      <p class="network-intro">Step-free journeys on the bundled schedule: rapid transit, light rail and the Silver Line, wheelchair-accessible trips only. Current elevator closures are applied even when choosing another departure time.</p>
       <form class="network-form" id="network-form" aria-label="Plan a step-free journey across the network">
         <label><span>From station</span><select id="net-from" required>${options(list, state.fromStation, 'Choose a station')}</select></label>
         <label><span>Entrance</span><select id="net-entrance" required>${options(entrances, state.entrance, state.fromStation ? 'Choose an entrance' : 'Choose a station first')}</select></label>
         <label><span>To station</span><select id="net-to" required>${options(list, state.toStation, 'Choose a station')}</select></label>
+        <label><span>Departure (Boston time; blank = now)</span><input id="net-departure" type="datetime-local"></label>
         <button class="button" type="submit">Find a step-free journey</button>
       </form>
-      ${state.html ? '' : `<p class="network-example">Try <button type="button" class="text-button" data-net-example>Park Street (Boston Common elevator) → Airport</button>: four elevators on the way, and the plan for any of them failing.</p>`}
+      ${state.html ? '' : `<p class="network-example">Try <button type="button" class="text-button" data-net-example>Park Street (Boston Common elevator) → Airport</button> at 9:00 a.m. on December 8, 2026, with no elevator closures.</p>`}
       <div id="network-result" aria-live="polite" class="network-result">${state.html || ''}</div>`;
   }
 
@@ -88,7 +109,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
 
   function journeyHtml(result, from, toStation) {
     const { journey, closed, date } = result;
-    const closedNote = closed.length ? `${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied` : 'No lift closed now';
+    const closedNote = closed.length ? `${closed.length} ${closed.length === 1 ? 'lift closure' : 'lift closures'} applied` : 'No elevator closures applied';
     if (!journey) {
       return `<section class="network-card" data-status="none">
         <h3>No step-free journey to ${html(nameOf(toStation))}</h3>
@@ -125,7 +146,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       <ol class="network-reach">${rows.map(row => `<li data-reached="${row.reached}">
         <button type="button" class="text-button" data-to-station="${html(row.station)}"><span>${html(row.name)}</span></button>
         <small>${row.reached ? `${timeText(row.seconds)} · ${row.rides} ${row.rides === 1 ? 'train' : 'trains'} · arrive ${serviceClock(row.arrival)}` : 'no step-free route'}</small></li>`).join('')}</ol>
-      <p class="network-meta">${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied · Choose a station to plan the journey to it</p></section>`;
+      <p class="network-meta">${closed.length} elevator ${closed.length === 1 ? 'closure' : 'closures'} applied · Choose a station to plan the journey to it</p></section>`;
   }
 
   // The stretch of a journey inside one station around an elevator: from the
@@ -163,9 +184,9 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       <h3>If an elevator fails on the way</h3>
       <p>Each elevator on the journey is assumed out when the rider reaches it; the planner then looks again from that landing, at that time, walking back or riding out and back if needed.</p>
       <div class="network-compare">${card(fastest, 'Earliest journey', same)}${same ? '' : card(resilient, `Resilient journey${resilient.avoids.length ? ` · avoids #${resilient.avoids.map(html).join(', #')}` : ''}`, true)}</div>
-      ${same ? `<p class="network-meta">No journey arriving within ${Math.round(maxExtra / 60)} minutes of the earliest has a smaller worst case: the earliest journey is also the resilient one.</p>` : ''}
+      ${same && feasible ? `<p class="network-meta">Among journeys arriving within ${Math.round(maxExtra / 60)} minutes of the earliest, this earliest journey also has the smallest worst case for avoidable failures.</p>` : ''}
       ${feasible ? '' : `<p class="network-turn" role="note">Every journey within ${Math.round(maxExtra / 60)} minutes of the earliest can be stranded by an elevator that some later journey avoids.</p>`}
-      ${singlePoints.length ? `<p class="network-turn" role="note">Single point of failure: ${singlePoints.map(item => `#${html(item.lift)} at ${html(item.stationName)}`).join(', ')}. No step-free journey from this entrance avoids it; check it before leaving.</p>` : ''}
+      ${singlePoints.length ? `<p class="network-turn" role="note">Single point of failure: ${singlePoints.map(item => `#${html(item.lift)} at ${html(item.stationName)}`).join(', ')}. No step-free journey found within three hours and three trains avoids it; check it before leaving.</p>` : ''}
       <table><thead><tr><th>Elevator</th><th>Station</th><th>Reached</th><th>If it is out</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       <p class="network-meta">Exact minimax for this model, over every journey with at most three trains that arrives within ${Math.round(maxExtra / 60)} minutes of the earliest: one elevator fails, found on arrival; recovery is the earliest replan from that landing with one train more. ${checks} bounded searches, ${recoveries} recoveries planned.</p>
     </section>`;
@@ -179,18 +200,20 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
     if (!fromStation || !entrance || !toStation) return;
     const from = { ...(entrances.find(point => point.id === entrance) || { id: entrance, name: entrance }), station: fromStation };
     const current = ++token;
+    const useExample = exampleMode;
+    const departure = body.querySelector('#net-departure').value;
     const result = body.querySelector('#network-result');
     result.setAttribute('aria-busy', 'true');
     result.innerHTML = '<p class="network-meta" role="status">Planning across the network…</p>';
     try {
-      const status = await notices();
-      const at = Math.floor(Date.now() / 1000);
+      const at = bostonEpoch(departure);
+      const status = useExample ? [] : await notices();
       const [journey, reach] = await Promise.all([
         call('networkJourney', { from: entrance, station: toStation, at, notices: status }),
         call('networkReach', { from: entrance, at, notices: status })
       ]);
       if (current !== token) return;
-      result.innerHTML = journeyHtml(journey, from, toStation) +
+      result.innerHTML = (useExample ? '<p class="network-meta">Example scenario: the selected historical schedule with no closures applied, not current elevator status.</p>' : '') + journeyHtml(journey, from, toStation) +
         (journey.journey ? '<div id="network-resilience"><p class="network-meta" role="status">Testing each elevator on the way…</p></div>' : '') + reachHtml(reach, from);
       if (journey.journey) {
         call('networkResilient', { from: entrance, station: toStation, at, notices: status }).then(resilience => {
@@ -207,6 +230,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   }
 
   body.addEventListener('change', async event => {
+    if (event.target.closest('#network-form')) exampleMode = false;
     if (event.target.id !== 'net-from') return;
     const station = event.target.value;
     body.querySelector('#net-entrance').disabled = true;
@@ -235,12 +259,15 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       loadEntrances(EXAMPLE.from).then(() => {
         body.querySelector('#net-entrance').innerHTML = options(entrances, EXAMPLE.entrance, 'Choose an entrance');
         body.querySelector('#net-to').value = EXAMPLE.to;
+        body.querySelector('#net-departure').value = '2026-12-08T09:00';
+        exampleMode = true;
         body.querySelector('#network-form').requestSubmit();
       }).catch(() => {});
       return;
     }
     const to = event.target.closest('[data-to-station]');
     if (to) {
+      exampleMode = false;
       body.querySelector('#net-to').value = to.dataset.toStation;
       body.querySelector('#network-form').requestSubmit();
     }

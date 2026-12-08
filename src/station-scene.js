@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { glazedShaft, pointFinish, stationDeck, stationTextures } from './station-materials.js';
 import { replayTrace } from './replay-trace.js';
 import { backupRoute, mappedModel, recoveryWalks, sharedRoute } from './routing.js';
-import { completeLoss, lossText } from './journey-context.js';
+import { completeLoss } from './journey-context.js';
 import { buildGroundStation, buildUpperStation } from './station-architecture.js';
 import { dressDeck, overlapArea, stationTraits } from './station-scenery.js';
 
@@ -434,9 +434,9 @@ export class StationScene {
     }
     // Places that lose step-free access to an elevator out: a red ring when
     // every way in or out is lost, amber when only some connections are.
-    // Places at one spot in the model get one ring, in the colour of the
-    // strongest loss, and one label; labels of nearby places move clear of
-    // each other with the other route labels.
+    // Places at one spot share a ring in the colour of the strongest loss.
+    // The context graph carries the full names and effects; text over every
+    // ring quickly obscures the route and its endpoints.
     const strength = level => completeLoss(level) ? 3 : level === 'partial' ? 2 : 1;
     const spots = new Map();
     for (const loss of live.losses || []) {
@@ -446,9 +446,6 @@ export class StationScene {
       if (near) near.losses.push(loss);
       else spots.set(loss.point, { item, losses: [loss] });
     }
-    // Labels for every lost connection; of the slowdowns, the two largest.
-    const slowLabels = new Set([...spots.values()].filter(spot => spot.losses.every(row => row.level === 'slower'))
-      .sort((a, b) => Math.max(...b.losses.map(row => row.delay || 0)) - Math.max(...a.losses.map(row => row.delay || 0))).slice(0, 2));
     for (const spot of spots.values()) {
       const { item, losses } = spot;
       const loss = losses.reduce((best, row) => strength(row.level) > strength(best.level)
@@ -460,16 +457,13 @@ export class StationScene {
       halo.position.copy(item.p).add(rise(.25));
       halo.renderOrder = 4;
       model.add(halo);
-      const text = lossText(loss);
-      const names = [...new Set(losses.map(row => name(row.point)))].join(' / ');
-      if (loss.level === 'slower' && !slowLabels.has(spot)) continue;
-      this.marker(item.p.clone().add(rise(.9)), `${text} · ${names}`, { className: `route-marker loss-marker ${complete ? 'complete' : loss.level}` });
     }
     // Where each elevator out was found or reported.
     for (const failure of live.failures || []) {
       const item = positions.get(failure.position);
       if (!item || !isFocused(item.floor)) continue;
-      this.marker(item.p.clone().add(rise(1.9)), failure.label, { className: 'route-marker outage-marker live-outage' });
+      // Where the rider stands too, the outage sits above the rider's pin.
+      this.marker(item.p.clone().add(rise(1.9)), failure.label, { className: `route-marker outage-marker live-outage${failure.position === live.position ? ' at-rider' : ''}` });
     }
     for (const [index, route] of (live.fallbacks || []).entries()) {
       const item = positions.get(route.label === 'exit' ? route.end : route.from);
@@ -741,8 +735,8 @@ export class StationScene {
       const lift = station.lifts.find(item => item.id === edge.facility);
       const title = /^\d+$/.test(edge.facility) ? (failed ? `Lift #${edge.facility}` : `#${edge.facility}`) : 'Elevator';
       const armed = opts.armed?.includes(edge.facility);
-      const button = this.marker(pin, title, {
-        className: `shaft-marker ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'} ${armed ? 'armed' : ''}`,
+      const button = this.marker(pin, opts.live ? '↕' : title, {
+        className: `shaft-marker ${opts.live ? 'compact-lift-marker' : ''} ${failed ? 'failed' : ''} ${highlighted ? 'selected' : ''} ${prominent ? '' : 'minor-shaft'} ${armed ? 'armed' : ''}`,
         action: () => opts.onLift(edge.facility), selected: highlighted,
         label: `${title} · inspect ${lift?.name || edge.facility}${failed ? ' · unavailable' : armed ? ' · set to fail on arrival' : ''}`
       });
@@ -896,6 +890,7 @@ export class StationScene {
       });
     }
     this.routePoints = routePoints;
+    this.abandonedTrace = traces.abandoned || [];
     this.framePoints = focusedPoints.length ? focusedPoints : fitPoints;
     this.frame = bounds(this.framePoints);
     this.bearing = bearing;
@@ -1131,12 +1126,22 @@ export class StationScene {
     // name moves to another point on its own deck's edge, never onto another
     // deck, and is hidden if no point is free (the floor menu still names it).
     const rank = element => element.classList.contains('outage-marker') ? (element.classList.contains('replay-pin-hidden') ? -1 : 0)
-      : element.matches('.shaft-marker.failed, .shaft-marker.selected') ? .2
+      : element.classList.contains('rider-marker') ? .1
+      : element.matches('.shaft-marker.failed:not(.compact-lift-marker), .shaft-marker.selected:not(.compact-lift-marker)') ? .2
       : element.classList.contains('endpoint-marker') ? .3
-      : element.classList.contains('loss-marker') ? (element.classList.contains('slower') ? 1 : .35)
+      : element.classList.contains('loss-marker') ? (element.classList.contains('complete') ? .35 : .9)
+      : element.classList.contains('fallback-marker') ? .4
+      : element.classList.contains('compact-lift-marker') ? 1
       : element.classList.contains('shaft-marker') ? (element.classList.contains('minor-shaft') ? 1 : .5)
       : element.classList.contains('level-marker') ? 3 : -1;
     const taken = [];
+    const stageBox = this.stage.getBoundingClientRect();
+    // Keep important labels off the abandoned route where there is room.
+    // These are screen-space samples only; the model and camera stay put.
+    const abandoned = (this.abandonedTrace || []).flatMap(({ a, b }) =>
+      [0, .25, .5, .75, 1].map(t => a.clone().lerp(b, t).project(this.camera))
+        .filter(p => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1)
+        .map(p => ({ x: stageBox.left + (p.x + 1) * width / 2, y: stageBox.top + (1 - p.y) * height / 2 })));
     const labels = this.anchorNodes.map(({ element }) => element).filter(element => !element.hidden && rank(element) >= 0)
       .sort((a, b) => rank(a) - rank(b));
     const clear = box => !taken.some(other => box.left < other.right + 3 && box.right > other.left - 3 &&
@@ -1144,6 +1149,13 @@ export class StationScene {
     for (const element of labels) {
       const kind = rank(element);
       const node = this.anchorNodes.find(item => item.element === element);
+      if (element.classList.contains('compact-lift-marker')) {
+        const box = element.getBoundingClientRect();
+        if (!clear(box) || box.left < stageBox.left || box.right > stageBox.right || box.top < stageBox.top || box.bottom > stageBox.bottom) {
+          element.hidden = true;
+        } else taken.push(box);
+        continue;
+      }
       if (kind === 3 && node.candidates) {
         const box = element.getBoundingClientRect();
         const left0 = parseFloat(element.style.left);
@@ -1161,14 +1173,32 @@ export class StationScene {
         taken.push(element.getBoundingClientRect());
         continue;
       }
-      if (kind === 1 && !clear(element.getBoundingClientRect())) { element.hidden = true; continue; }
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const box = element.getBoundingClientRect();
-        const clash = taken.find(other => box.left < other.right + 3 && box.right > other.left - 3 &&
-          box.top < other.bottom + 3 && box.bottom > other.top - 3);
-        if (!clash) break;
-        if (kind === .3 || kind === .35) element.style.top = `${parseFloat(element.style.top) - (box.bottom - clash.top) - 4}px`;
-        else element.style.left = `${parseFloat(element.style.left) + (clash.right - box.left) + 4}px`;
+      {
+        const original = element.getBoundingClientRect();
+        const left = parseFloat(element.style.left), top = parseFloat(element.style.top);
+        const dx = original.width + 6, dy = original.height + 6;
+        const shifts = [[0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0],
+          [0, -2 * dy], [0, 2 * dy], [dx, -dy], [-dx, -dy], [dx, dy], [-dx, dy]];
+        const options = shifts.map(([dx, dy]) => ({ dx, dy, box: {
+          left: original.left + dx, right: original.right + dx,
+          top: original.top + dy, bottom: original.bottom + dy
+        } })).filter(({ box }) => box.left >= stageBox.left && box.right <= stageBox.right &&
+          box.top >= stageBox.top && box.bottom <= stageBox.bottom && clear(box));
+        if (kind === .2 && abandoned.length) options.sort((a, b) => {
+          const score = ({ box }) => abandoned.filter(p => p.x >= box.left - 3 && p.x <= box.right + 3 && p.y >= box.top - 3 && p.y <= box.bottom + 3).length;
+          return score(a) - score(b);
+        });
+        if (options.length) {
+          element.style.left = `${left + options[0].dx}px`;
+          element.style.top = `${top + options[0].dy}px`;
+        } else if (kind > .3) {
+          element.hidden = true;
+          continue;
+        } else {
+          // Keep essential labels in the viewport even in a crowded station.
+          element.style.left = `${left + Math.max(stageBox.left - original.left, Math.min(0, stageBox.right - original.right))}px`;
+          element.style.top = `${top + Math.max(stageBox.top - original.top, Math.min(0, stageBox.bottom - original.bottom))}px`;
+        }
       }
       taken.push(element.getBoundingClientRect());
     }

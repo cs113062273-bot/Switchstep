@@ -8,6 +8,11 @@ on:
     # skip the test and browser checks, which run on every push.
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      deploy_only:
+        description: Deploy without running checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,20 +39,20 @@ jobs:
         # site is serving, or the repository copy if that is newer. The run still succeeds.
         run: npm run data:live || echo "::warning::MBTA API unreachable; deploying the last saved snapshot"
       - name: Test
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && inputs.deploy_only != true
         run: npm test
       - name: Independent oracle verification
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && inputs.deploy_only != true
         run: npm run bench:verify
       - name: Time-dependent replay matches the shipped recovery analysis
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && inputs.deploy_only != true
         run: npm run bench:temporal
       - run: npm run build
       - name: Install Chromium
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && inputs.deploy_only != true
         run: npx playwright install --with-deps chromium
       - name: Verify the production build in Chromium
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' && inputs.deploy_only != true
         run: |
           npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/switchstep-preview.log" 2>&1 &
           preview_pid=$!

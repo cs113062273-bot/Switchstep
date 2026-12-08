@@ -96,29 +96,34 @@
               <div id="scene-story" aria-hidden="true" hidden></div>
               <div id="scene-empty" class="scene-empty">Opening the station model…</div>
             </div>
-            <section id="context-strip" class="context-strip" aria-label="Connected context read from the Relate graph" hidden></section>
             <section id="route-schematic" class="route-schematic" aria-label="Station route diagram" hidden></section>
             <div class="chart" id="chart" hidden>
               <canvas id="profile-canvas" role="img" aria-label="Step-free transfer profile"></canvas>
               <div id="chart-pins"></div>
               <div id="chart-empty" class="chart-empty">Route profile will appear here.</div>
             </div>
+            <div class="scene-footer">
+              <div class="legend" id="legend"></div>
+              <button type="button" id="open-context" class="context-toggle" aria-controls="context-strip" aria-expanded="false" hidden>Connected context <span id="context-count" hidden></span></button>
+              <span id="profile-context" class="sr-only"></span>
+            </div>
           </div>
           <div class="detail-view rail-view" id="rail-view" hidden></div>
           <div id="replay-host"></div>
         </div>
-        <div class="scene-footer">
-          <div class="legend" id="legend"></div>
-          <span id="profile-context" class="sr-only"></span>
-        </div>
       </section>
 
-      <aside class="sidebar" aria-label="Journey outcome">
+      <section id="context-strip" class="context-strip" role="dialog" aria-modal="true" aria-labelledby="context-title" tabindex="-1" hidden></section>
+      <aside class="sidebar" aria-label="Journey outcome" tabindex="0">
+        <div class="journey-mode-tabs" role="tablist" aria-label="Journey mode">
+          <button type="button" id="simulate-tab" role="tab" aria-controls="simulation-panel" aria-selected="true" data-journey-mode="simulate">Simulate</button>
+          <button type="button" id="walk-tab" role="tab" aria-controls="live-panel" aria-selected="false" tabindex="-1" data-journey-mode="walk">Walk it live</button>
+        </div>
+        <div id="simulation-panel" class="simulation-panel" role="tabpanel" aria-labelledby="simulate-tab">
         <section class="summary" id="summary" aria-live="polite">
           <p class="eyebrow">RELATE · LOCAL GRAPH</p><h2>Building the station graph</h2>
           <p>Loading mapped pathways and recorded outages.</p>
         </section>
-        <section class="live-panel" id="live-panel" aria-label="Live journey" hidden></section>
         <div id="replay-dock">
           <section id="replay-board" class="replay-board" aria-label="Outage replay" hidden>
             <div id="replay-steps" role="group" aria-label="Replay chapters"></div>
@@ -132,6 +137,8 @@
           </section>
         </div>
         <section class="intro-card" id="intro-card" aria-label="How Switchstep works" hidden></section>
+        </div>
+        <section class="live-panel" id="live-panel" role="tabpanel" aria-labelledby="walk-tab" aria-label="Live journey" hidden></section>
       </aside>
     </div>
     <footer class="footer">

@@ -1,6 +1,6 @@
 # Independent verification
 
-`npm run bench:verify` checks every number the product shows against a separate reference implementation. It finishes in about three minutes on a desktop CPU and fails if any comparison disagrees. The GitHub Pages workflow runs it, together with `npm run bench:temporal`, before every deployment. Raw results: [verification.json](verification.json).
+`npm run bench:verify` compares the specific routing, topology and impact cases listed below against independent reference implementations; it does not verify every product result. Cross-station Minimax and the newer access-loss analysis are outside this suite. The recorded results are in [verification.json](verification.json). The GitHub Pages workflow runs these checks on ordinary push deployments, but scheduled deployments and manual deploy-only runs skip them; commits marked `[skip ci]` can skip the push workflow entirely.
 
 ## What is compared
 
@@ -46,3 +46,5 @@ The time-dependent **Wait and replan** option is checked separately: `npm run be
 ## Limits
 
 The oracle verifies the model's internal consistency on the published GTFS pathways. It does not measure real walking times, the street connection between separate entrances or whether a lift was actually working. Random closures use seed 20261206.
+
+The checks above do not independently verify the across-network minimax algorithm or the live context graph street-aware access-loss classification. The network search considers journeys up to 15 minutes later than the earliest arrival, with at most three trains; recovery may use one additional train. Its avoidable-failure comparison excludes elevators that every candidate journey must use.

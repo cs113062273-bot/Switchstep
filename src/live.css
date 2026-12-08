@@ -36,7 +36,7 @@
 .live-rail p { margin: 0 }
 .live-rail ol { margin: 4px 0 0; padding-left: 18px }
 .live-destination { display: grid; gap: 4px; font-size: 11px }
-.live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; max-height: 240px; overflow: auto; border-top: 1px solid var(--line) }
+.live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line) }
 .live-event { display: grid; grid-template-columns: 38px 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid #f0eef4; line-height: 1.35 }
 .live-event time { color: #6b7a80; font-variant-numeric: tabular-nums; font-size: 11px }
 .live-event small { color: #6b7a80 }
@@ -53,17 +53,22 @@
 .place-marker.entrance { background: #0a8460 }
 .place-marker:hover, .place-marker:focus-visible, .place-marker.highlighted { transform: translate(-50%, -50%) scale(1.45); opacity: 1; background: #f5b301 }
 .rider-marker { color: #fff; background: #2563d9; border-color: #1d4fb0; transform: translate(-50%, -120%); font-size: 11px; padding: 4px 7px; z-index: 5 }
+.shaft-marker.compact-lift-marker { width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; border-radius: 50%; line-height: 1 }
 .shaft-marker.armed { outline: 2px dashed var(--fault); outline-offset: 2px }
 .legend-item.rider i { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #2563d9 }
 .legend-item.walked i { border-color: #56697a }
 
-/* Connected context strip under the model */
-.context-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; overflow: auto; z-index: 4;
-  border-top: 1px solid #bdc5c9; padding: 9px 14px 10px; background: #fbfcfcf2; backdrop-filter: blur(4px) }
-#compare-view:has(#context-strip:not([hidden])) .station-scene { bottom: 236px }
-.context-strip.empty { height: 66px; overflow: hidden }
-#compare-view:has(#context-strip.empty:not([hidden])) .station-scene { bottom: 66px }
-#compare-view:has(#context-strip:not([hidden])) #lift-peek { bottom: auto }
+/* Connected context: a card of its own under the 3D card, at full height;
+   the sidebar runs alongside both. */
+.context-strip { grid-column: 1; grid-row: 2; min-width: 0; align-self: start; border: 1px solid #bdc5c9; border-radius: 8px; background: #fff; padding: 12px 16px 14px }
+.context-strip[hidden] { display: none }
+.workspace.live-mode { grid-template-rows: auto 1fr }
+.workspace.live-mode > .sidebar { grid-column: 2; grid-row: 1 / span 2 }
+@media (max-width: 900px) {
+  .workspace.live-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto }
+  .context-strip { grid-row: auto }
+  .workspace.live-mode > .sidebar { grid-column: auto; grid-row: auto }
+}
 .context-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
 .context-head h3 { margin: 0; font-size: 13px }
 .context-head span { color: #56666b; font-size: 11px }
@@ -92,6 +97,7 @@
 .context-node.journey text { fill: #fff }
 .context-node.event rect, .context-node.lift.failed rect { fill: #fbeceb; stroke: var(--fault) }
 .context-node.lift.what-if rect { fill: #fff7e8; stroke: #d48a12; stroke-dasharray: 4 3 }
+.context-node.lift.in-service rect { fill: #eef7f2; stroke: #429773 }
 .context-node.leg.planned rect { stroke: var(--mint); stroke-width: 2 }
 .context-node.leg.walked rect { fill: #eef2f4; stroke: #7f93a3 }
 .context-node.leg.was-planned rect { stroke: #f2831c; stroke-dasharray: 4 3; stroke-width: 1.8 }
@@ -109,6 +115,7 @@
 .context-node.dim { opacity: .25 }
 .context-detail { margin-top: 5px; padding: 6px 9px; font-size: 12px; line-height: 1.45; color: #233236; background: #f5f8f7; border-left: 3px solid #c43d22; border-radius: 0 6px 6px 0 }
 .context-detail p { margin: 3px 0 }
+.context-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .context-detail .text-button { margin-left: 6px }
 
 /* Resilient journey across the network */
@@ -119,16 +126,13 @@
 .network-compare div { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px }
 .network-compare div.chosen { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint) }
 .network-compare b { display: block; font-size: 16px }
-.network-compare small { color: #56666b }
+.network-compare small { display: block; color: #56666b }
 .single-point { color: var(--fault) }
 
 /* Live journey layers in the 3D model */
-.loss-marker { transform: translate(-50%, 6px); font-size: 10.5px; padding: 3px 6px; max-width: 240px; z-index: 3 }
-.loss-marker.complete { color: #fff; background: var(--fault); border-color: #8f2a24 }
-.loss-marker.partial { color: #4d3200; background: #ffe2a8; border-color: #d48a12 }
-.loss-marker.slower { color: #3f3500; background: #fff3b0; border-color: #c9a400 }
 .legend-item.loss-slower i { width: 10px; height: 10px; border: 2.5px solid #d8b100; border-radius: 50% }
 .live-outage { transform: translate(-50%, -150%); font-size: 11px }
+.live-outage.at-rider { transform: translate(-50%, -280%) }
 .fallback-marker { color: #fff; background: #7a4fd0; border-color: #5b36a8; transform: translate(-50%, -150%); font-size: 10.5px }
 .legend-item.abandoned i { border-color: #d9481f; border-top-style: dashed }
 .legend-item.fallback i { border-color: #7a4fd0; border-top-style: dashed }
@@ -162,6 +166,171 @@
 
 .network-example { margin: 8px 0 0; font-size: 12px; color: #4c5d63 }
 .network-example .text-button { padding: 0; font-size: 12px }
+
+.context-head { align-items: flex-start; gap: 6px; flex-direction: column; padding-bottom: 14px; border-bottom: 1px solid #e4ebea }
+.context-head h3 { font-size: 19px; letter-spacing: -.025em }
+.context-head span { font-size: 11px; line-height: 1.5 }
+.context-detail { margin-top: 16px; padding: 11px 14px; line-height: 1.55; border-left-color: #0b8060 }
+.context-detail.has-outage { border-left-color: #c43d22 }
+.context-summary { white-space: normal; overflow: visible; text-overflow: clip }
+.context-lift-details summary { display: flex; align-items: baseline; gap: 7px; cursor: pointer; color: #354f50; list-style: none }
+.context-lift-details summary::-webkit-details-marker { display: none }
+.context-lift-details summary::before { content: '▸'; color: #0b755a }
+.context-lift-details[open] summary::before { content: '▾' }
+.context-lift-details .context-details-action { margin-left: auto; color: #086f58; font-size: 11px; font-weight: 800 }
+.context-lift-details p { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dce7e4 }
+.context-scroll-hint { margin: 15px 0 0; color: #63797c; font-size: 11px }
+.context-canvas { margin-top: 10px; padding-bottom: 10px; scrollbar-width: thin; scrollbar-color: #a8bcba transparent }
+.context-canvas:focus-visible { outline: 2px solid #136b9a; outline-offset: 3px }
+.context-node rect { rx: 5 }
+.workspace.live-mode > .sidebar { padding: 20px; border-color: #d5e0de; border-radius: 9px }
+.live-panel { gap: 14px; font-size: 13px }
+.live-head { padding-bottom: 10px; border-bottom: 1px solid #e5edeb }
+.live-panel h2 { gap: 8px; line-height: 1.1 }
+.live-panel h2 strong { font-size: 36px; letter-spacing: -.045em; font-variant-numeric: tabular-nums }
+.live-panel h2.live-cut { font-size: 21px; line-height: 1.2 }
+.live-where { color: #52666a }
+.live-where b { color: #203439 }
+.live-next { padding: 12px 13px; gap: 4px; background: #eff7f3; border-color: #d3e8dc }
+.live-risk { gap: 0; border-block: 1px solid #e5edeb }
+.live-risk div { border: 0; border-radius: 0; padding: 10px 8px 10px 0 }
+.live-risk div + div { border-left: 1px solid #e5edeb; padding-left: 12px }
+.live-risk dd { font-size: 14px; line-height: 1.3 }
+.live-choice button { padding: 9px 10px }
+.live-moves .button { min-height: 38px; font-size: 12px }
+.live-tools { gap: 6px 14px }
+.live-replan { padding: 11px 12px; line-height: 1.5 }
+.live-destination { padding-top: 2px; font-weight: 750 }
+.live-history { border-top: 1px solid #dce7e4; padding-top: 15px }
+.live-history h3 { margin: 0 0 9px; color: #213b3c; font-size: 12px; font-weight: 800 }
+.live-end { justify-self: start; color: #637875; font-size: 11px }
+.live-timeline { border: 0 }
+.live-event { grid-template-columns: 38px 1fr; gap: 10px; padding: 9px 0; line-height: 1.4 }
+.live-event time { font-variant-numeric: tabular-nums; color: #637a7c }
+.workspace:not(.live-mode) > .sidebar { padding: 20px; border-color: #d5e0de; border-radius: 9px }
+.workspace:not(.live-mode) .summary h2 strong { letter-spacing: -.05em }
+.workspace:not(.live-mode) .comparison { margin: 17px 0; padding: 12px 0; border-block: 1px solid #e2ebe8 }
+.workspace:not(.live-mode) .summary-action { min-height: 40px; margin-top: 9px }
+.workspace:not(.live-mode) .replay-board { margin-top: 4px; padding-top: 14px }
+.workspace:not(.live-mode) .replay-chapter { margin-top: 12px }
+
+/* The two journey modes share the right-hand inspector. */
+.workspace[data-view="compare"] { grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 460px) }
+.workspace.live-mode { grid-template-rows: auto auto }
+.workspace.live-mode > #scene-workspace { grid-column: 1; grid-row: 1 }
+.workspace.live-mode > .context-strip { display: block; grid-column: 1; grid-row: 2; height: auto; overflow: visible; padding: 22px 24px; background: #fff }
+.workspace.live-mode > .context-strip[hidden] { display: none }
+.workspace.live-mode > .sidebar { grid-column: 2; grid-row: 1 / span 2 }
+.workspace[data-view="compare"] > .sidebar { display: block; padding: 0; overflow: hidden; border: 1px solid #d5e0de; border-radius: 9px }
+.journey-mode-tabs { display: flex; align-items: stretch; padding: 0 12px; background: #f2f6f5; border-bottom: 1px solid #d6e2df }
+.journey-mode-tabs button { position: relative; flex: 1; min-width: 0; padding: 15px 12px 13px; border: 1px solid transparent; border-bottom: 0; background: transparent; color: #627575; font-size: 13px; font-weight: 750 }
+.journey-mode-tabs button[aria-selected="true"] { margin-bottom: -1px; border-color: #d6e2df; border-radius: 7px 7px 0 0; background: #fff; color: #075f4b }
+.journey-mode-tabs button:focus-visible { z-index: 1; outline: 2px solid #136b9a; outline-offset: -3px }
+.simulation-panel { display: grid; gap: 14px; padding: 20px }
+.simulation-panel[hidden] { display: none }
+.simulation-panel .summary .live-start { display: none }
+.workspace[data-view="compare"] .live-panel:not([hidden]) { padding: 20px }
+.workspace.live-mode:not([data-view="compare"]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto }
+.workspace.live-mode:not([data-view="compare"]) > #scene-workspace { grid-row: 1 }
+/* Keep the station workspace inside the desktop window. Long journey and
+   graph details scroll within their own panels, not the entire page. */
+@media (min-width: 901px) and (min-height: 650px) {
+  html:has(.workspace[data-view="compare"]) { overflow: hidden }
+  body:has(.workspace[data-view="compare"]) { height: 100svh; display: flex; flex-direction: column; overflow: hidden }
+  body:has(.workspace[data-view="compare"]) > main { display: flex; flex-direction: column; flex: 1; min-height: 0 }
+  .workspace[data-view="compare"] { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch }
+  .workspace.live-mode[data-view="compare"] { grid-template-rows: minmax(0, 1fr) }
+  .workspace[data-view="compare"] > #scene-workspace { height: 100%; min-height: 0 }
+  .workspace[data-view="compare"] > .sidebar { min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: none }
+  .workspace[data-view="compare"] > .sidebar::-webkit-scrollbar { display: none }
+  .workspace.live-mode[data-view="compare"] > .context-strip { height: 100%; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #a8bcba transparent }
+  body:has(.workspace[data-view="compare"]) > main > .footer { flex: none; padding: 7px 0 }
+}
+@media (max-width: 900px) {
+  .workspace[data-view="compare"], .workspace.live-mode { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto }
+  .workspace.live-mode > .sidebar { grid-column: 1; grid-row: 2 }
+  .workspace.live-mode > .context-strip { grid-column: 1; grid-row: 3; padding: 18px }
+}
+
+/* Connected context opens over the station, without another page section. */
+.scene-footer:has(.context-toggle:not([hidden])) { display: flex; align-items: center }
+.scene-footer:has(.context-toggle:not([hidden])) .legend { flex: 1; min-width: 0 }
+.context-toggle { flex: none; margin: 5px 10px 5px 0; padding: 7px 10px; border: 1px solid #9bbab0; border-radius: 5px; color: #075f4b; background: #fff; font-size: 11px; font-weight: 800 }
+.context-toggle:hover { background: #e8f4ed }
+.context-toggle span { margin-left: 3px; color: #795200 }
+.workspace.live-mode[data-view="compare"] { grid-template-rows: minmax(0, 1fr) }
+.workspace.live-mode[data-view="compare"] > .sidebar { grid-row: 1 }
+.workspace.live-mode[data-view="compare"] > #scene-workspace { z-index: 0 }
+.workspace.live-mode[data-view="compare"] > .context-strip { grid-column: 1; grid-row: 1; z-index: 4; align-self: stretch; width: 100%; height: 100%; min-height: 0; overflow: auto; box-shadow: 0 8px 24px #183e3924 }
+.context-head { flex-direction: row; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 20px }
+.context-head > div { display: grid; flex: 1 1 0; gap: 6px; min-width: 0 }
+.context-close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #cbdad5; border-radius: 6px; background: #f3f8f6; color: #254941; font-size: 21px; line-height: 1 }
+.context-close:hover { background: #e4f0ea }
+.context-head > .context-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 8px }
+/* A single synchronized loop: path, lift, hypothetical impact, then routes. */
+@keyframes context-loop-path { 0% { opacity: 0 } 9%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
+.context-views { display: flex; gap: 8px; margin: 16px 0 }
+.context-views button { border: 1px solid #b8ceca; border-radius: 6px; padding: 8px 14px; background: #fff; color: #31554d; cursor: pointer; font: inherit; font-weight: 600 }
+.context-views button[aria-pressed="true"] { background: #e5f4ed; border-color: #00875f; color: #006b4f }
+.comparison.comparison-three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+@keyframes context-loop-lift { 0%, 14% { opacity: 0 } 23%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
+@keyframes context-loop-preview { 0%, 26% { opacity: 0 } 35%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
+@keyframes context-loop-impact { 0%, 39% { opacity: 0 } 48%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
+@keyframes context-loop-service { 0%, 51% { opacity: 0 } 60%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
+@keyframes context-loop-draw { 0%, 5% { stroke-dashoffset: 1 } 18%, 86% { stroke-dashoffset: 0 } 98%, 100% { stroke-dashoffset: 1 } }
+.context-loop .context-node, .context-loop .context-link { animation: context-loop-path 9s linear infinite; animation-delay: var(--context-loop-offset, 0s) }
+.context-loop .context-node.dim { --graph-opacity: .25 }
+.context-loop .context-link.dim { --graph-opacity: .12 }
+.context-loop .context-node.lift, .context-loop .context-node.event { animation-name: context-loop-lift }
+.context-loop .context-node.lift.what-if, .context-loop .context-node.lift.failed { animation-name: context-loop-preview }
+.context-loop .context-node.place.cut, .context-loop .context-node.place.partial, .context-loop .context-node.place.slower,
+.context-loop .context-link.would_cut, .context-loop .context-link.would_narrow, .context-loop .context-link.would_slow,
+.context-loop .context-link.cut, .context-loop .context-link.narrow, .context-loop .context-link.slow { animation-name: context-loop-impact }
+.context-loop .context-node.service, .context-loop .context-link.served_by { animation-name: context-loop-service }
+.context-loop .context-link.plans, .context-loop .context-link.walked, .context-loop .context-link.joins {
+  stroke-dasharray: 1; animation-name: context-loop-path, context-loop-draw;
+  animation-duration: 9s, 9s; animation-timing-function: linear, linear; animation-iteration-count: infinite, infinite;
+  animation-delay: var(--context-loop-offset, 0s), var(--context-loop-offset, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .context-loop .context-node, .context-loop .context-link { animation: none !important }
+}
+@media (max-width: 900px) {
+  .workspace.live-mode[data-view="compare"] { grid-template-rows: auto auto }
+  .workspace.live-mode[data-view="compare"] > .sidebar { grid-row: 2 }
+  .workspace.live-mode[data-view="compare"] > .context-strip { grid-row: 1 }
+  .scene-footer:has(.context-toggle:not([hidden])) .legend-footer { display: none }
+}
 .network-steps { margin: 4px 0 6px; font-size: 12px }
 .network-steps summary { cursor: pointer; color: #2b5f8a; font-weight: 700 }
 .network-steps[open] summary { margin-bottom: 4px }
+
+/* Keep the legend inside the existing station view, over the model. */
+#compare-view > .scene-footer { position: absolute; inset: auto 0 0; z-index: 3; border: 0; background: transparent; pointer-events: none }
+#compare-view > .scene-footer .legend { color: #1c3539; text-shadow: 0 1px 3px #fff, 0 0 7px #fff }
+#compare-view > .scene-footer .context-toggle { pointer-events: auto }
+
+/* Only the selected mode scrolls; the mode switch remains in place. */
+.workspace[data-view="compare"] > .sidebar { display: flex; flex-direction: column; overflow: hidden }
+.journey-mode-tabs { flex: 0 0 auto; position: relative; z-index: 1 }
+.workspace[data-view="compare"] .simulation-panel:not([hidden]) {
+  display: block; flex: 1 1 auto; min-height: 0; overflow-y: scroll; scrollbar-width: thin; scrollbar-color: #94aaa5 #eef4f1;
+}
+.workspace[data-view="compare"] .simulation-panel > #replay-dock,
+.workspace[data-view="compare"] .simulation-panel > .intro-card { margin-top: 14px }
+.workspace[data-view="compare"] .live-panel:not([hidden]) {
+  display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: scroll;
+  scrollbar-width: thin; scrollbar-color: #94aaa5 #eef4f1;
+}
+.workspace[data-view="compare"] .live-panel > * { flex: 0 0 auto }
+.workspace.live-mode[data-view="compare"] > .context-strip:not([hidden]) {
+  position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100dvh;
+  max-width: none; max-height: none; margin: 0; padding: clamp(18px, 2.5vw, 36px);
+  overflow: auto; border: 0; border-radius: 0; background: #fff; box-shadow: none;
+}
+@media (min-width: 901px) and (min-height: 650px) {
+  .workspace[data-view="compare"] > .sidebar { height: 100%; overflow: hidden }
+}
+@media (max-width: 900px) {
+  .workspace[data-view="compare"] > .sidebar { height: min(70svh, 720px); min-height: 300px }
+}

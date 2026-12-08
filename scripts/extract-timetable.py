@@ -43,6 +43,8 @@ with ZipFile(sys.argv[1]) as archive:
             trip_calls[row["trip_id"]].append((int(row["stop_sequence"]), row["stop_id"], flags, seconds(row["arrival_time"]), seconds(row["departure_time"])))
 
     first, last = (version_day(snapshot["source"][key]) for key in ("from", "through"))
+    if len(sys.argv) > 4:
+        first, last = (date.fromisoformat(value) for value in sys.argv[3:5])
     all_days = [(first + timedelta(days=day)) for day in range((last - first).days + 1)]
     calendars = defaultdict(set)
     used_services = {row[2] for row in trips.values()}
