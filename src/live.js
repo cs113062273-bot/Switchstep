@@ -49,3 +49,19 @@ export async function fetchLiveAlerts(fallbackUrl, fetcher = fetch) {
     return { ...parseLiveAlerts(saved.response, saved.at), live: false, reason: error.message };
   }
 }
+
+/**
+ * The newest valid saved alert snapshot among `candidates` ({ source, json }).
+ * A snapshot is valid when its JSON holds an MBTA alert response and a capture
+ * time. Used by scripts/capture-live.mjs so a failed API request keeps the last
+ * snapshot that was actually captured, not whatever the repository holds.
+ */
+export function newestSnapshot(candidates) {
+  let best = null;
+  for (const { source, json } of candidates) {
+    const at = Number(json?.at);
+    if (!Array.isArray(json?.response?.data) || !Number.isFinite(at)) continue;
+    if (!best || at > best.at) best = { source, at, json };
+  }
+  return best;
+}

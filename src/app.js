@@ -2567,10 +2567,12 @@ function loadLive(force = false) {
   const request = (async () => {
     const fallback = new URL(`${import.meta.env.BASE_URL}data/live-alerts.json`, document.baseURI).href;
     const auditUrl = new URL(`${import.meta.env.BASE_URL}data/alert-audit.json`, document.baseURI).href;
-    const [status, audit] = await Promise.all([fetchLiveAlerts(fallback), fetch(auditUrl).then(response => response.ok ? response.json() : null).catch(() => null)]);
+    const historyUrl = new URL(`${import.meta.env.BASE_URL}data/notice-history.json`, document.baseURI).href;
+    const readJson = url => fetch(url).then(response => response.ok ? response.json() : null).catch(() => null);
+    const [status, audit, history] = await Promise.all([fetchLiveAlerts(fallback), readJson(auditUrl), readJson(historyUrl)]);
     const result = await workerCall('live', { at: status.at, notices: status.notices, trips: savedTrips() });
     if (liveLoading === request) {
-      liveStatus = { ...status, result, audit };
+      liveStatus = { ...status, result, audit, history };
       showTodayButton();
       if ($('today-dialog').open) showToday();
     }
@@ -2683,6 +2685,46 @@ function showToday() {
         <li data-count="${result.unmapped.length}"><strong>${result.unmapped.length}</strong> ${result.unmapped.length === 1 ? 'closure is' : 'closures are'} outside the mapped pathways${result.unmapped.length ? `: ${result.unmapped.map(notice => html(notice.title.replace(/ \(.*$| is unavailable.*$/, ''))).join('; ')}` : '.'}</li>
       </ul>
       ${liveStatus.audit ? `<p class="audit-note">Since ${html(liveStatus.audit.period[0].slice(0, 4))}, <strong>${liveStatus.audit.missingStrandedPlatform} of ${liveStatus.audit.judged.toLocaleString('en-US')}</strong> recorded MBTA elevator alerts that strand a platform left that platform out, all at ${liveStatus.audit.lifts} elevators: ${liveStatus.audit.top.map(item => `${html(item.name)} (${item.alerts}, ${item.first.slice(0, 4)}–${item.last.slice(0, 4)})`).join(', ')}. <a href="https://github.com/cs113062273-bot/Switchstep/blob/main/docs/alert-audit.md" target="_blank" rel="noopener">Alert audit ${icon('external')}</a></p>` : ''}
+    </section>
+    ${liveStatus.history?.months?.length ? noticeHistoryHtml(liveStatus.history) : ''}`;
+}
+
+// Notices by month and year from the MBTA LAMP archive (scripts/notice-history.py).
+// The chart is decorative: the year list and the chronic list carry the same numbers as text.
+const monthName = (key, long = false) => {
+  const [year, month] = key.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-US', { month: long ? 'long' : 'short', year: 'numeric', timeZone: 'UTC' });
+};
+const dayName = (key, year = false) => new Date(`${key}T00:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), timeZone: 'UTC' });
+const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+
+function noticeHistoryHtml(history) {
+  const { months, years, chronic, alerts, elevators, through, busiestDay } = history;
+  const peak = months.reduce((best, month) => month.alerts > best.alerts ? month : best, months[0]);
+  // The scale is the 98th-percentile month, rounded up to 50; taller months are cut (amber) and say so.
+  const counts = months.map(month => month.alerts).filter(Boolean).sort((a, b) => a - b);
+  const scale = Math.max(50, Math.ceil(counts[Math.floor(counts.length * 0.98)] / 50) * 50);
+  const slot = 100 / months.length;
+  const bars = months.map((month, index) => month.alerts
+    ? `<i class="${month.alerts > scale ? 'clipped' : ''}" style="left:${(index * slot).toFixed(3)}%;width:${(slot * 0.74).toFixed(3)}%;height:${Math.min(100, Math.max(2, Math.round(month.alerts / scale * 100)))}%" title="${html(monthName(month.month, true))}: ${plural(month.alerts, 'notice')}${month.alerts > scale ? ' (bar cut)' : ''}"></i>`
+    : '').join('');
+  const ticks = years.map(row => {
+    const index = months.findIndex(month => month.month.startsWith(row.year));
+    return `<span style="left:${(index * slot).toFixed(3)}%">${row.year}</span>`;
+  }).join('');
+  const label = `Elevator-closure notices per month, ${monthName(months[0].month)} to ${monthName(months.at(-1).month)}. Busiest month: ${plural(peak.alerts, 'notice')} in ${monthName(peak.month, true)}.`;
+  const spike = busiestDay && peak.alerts > scale ? ` Amber bars are cut at ${scale}: ${monthName(peak.month, true)} is the busiest month, and ${plural(busiestDay.alerts, 'notice')} were first published on ${dayName(busiestDay.day, true)} alone.` : '';
+  return `<section class="today-section notice-history" aria-labelledby="notice-history-title">
+      <h3 id="notice-history-title">Elevator notices since 2019</h3>
+      <p class="today-empty">Distinct MBTA elevator-closure alerts, counted in the month each was first published. ${plural(alerts, 'notice')} at ${elevators} elevators, through ${dayName(through)}. The archive does not record how long each elevator stayed out, so this counts notices, not hours out of service.${spike}</p>
+      <div class="notice-chart" role="img" aria-label="${html(label)}">
+        <div class="notice-bars">${bars}</div>
+        <div class="notice-ticks">${ticks}</div>
+      </div>
+      <ol class="notice-years">${years.map(row => `<li><strong>${row.alerts.toLocaleString('en-US')}</strong><span>${row.year}${row.year === years.at(-1).year ? ` to ${dayName(through)}` : ''} · ${row.elevators} elevators</span></li>`).join('')}</ol>
+      <h4 class="notice-subhead">Most notices, one elevator</h4>
+      <ol class="notice-chronic">${chronic.slice(0, 5).map(row => `<li><strong>#${html(row.lift)}</strong> ${html(row.name)}
+        <small>${plural(row.alerts, 'notice')} · ${monthName(row.first)} to ${monthName(row.last)}</small></li>`).join('')}</ol>
     </section>`;
 }
 

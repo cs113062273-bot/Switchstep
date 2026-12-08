@@ -3,6 +3,10 @@ name: Deploy Switchstep
 on:
   push:
     branches: [main]
+  schedule:
+    # Hourly: refresh the MBTA elevator alert snapshot and redeploy. Scheduled runs
+    # skip the test and browser checks, which run on every push.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,7 +16,8 @@ permissions:
 
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  # A scheduled refresh must not cancel a push deploy that is already running.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -24,14 +29,25 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Refresh the MBTA elevator alert snapshot
+        # If the MBTA API is unreachable, the newest saved snapshot is kept: the copy the deployed
+        # site is serving, or the repository copy if that is newer. The run still succeeds.
+        run: npm run data:live || echo "::warning::MBTA API unreachable; deploying the last saved snapshot"
+      - name: Test
+        if: github.event_name != 'schedule'
+        run: npm test
       - name: Independent oracle verification
+        if: github.event_name != 'schedule'
         run: npm run bench:verify
       - name: Time-dependent replay matches the shipped recovery analysis
+        if: github.event_name != 'schedule'
         run: npm run bench:temporal
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium
+        if: github.event_name != 'schedule'
+        run: npx playwright install --with-deps chromium
       - name: Verify the production build in Chromium
+        if: github.event_name != 'schedule'
         run: |
           npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/switchstep-preview.log" 2>&1 &
           preview_pid=$!
