@@ -61,6 +61,8 @@
 .context-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 236px; overflow: auto; z-index: 4;
   border-top: 1px solid #bdc5c9; padding: 9px 14px 10px; background: #fbfcfcf2; backdrop-filter: blur(4px) }
 #compare-view:has(#context-strip:not([hidden])) .station-scene { bottom: 236px }
+.context-strip.empty { height: 66px; overflow: hidden }
+#compare-view:has(#context-strip.empty:not([hidden])) .station-scene { bottom: 66px }
 #compare-view:has(#context-strip:not([hidden])) #lift-peek { bottom: auto }
 .context-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
 .context-head h3 { margin: 0; font-size: 13px }
@@ -105,7 +107,7 @@
 .context-node:focus-visible { outline: none }
 .context-node.selected rect { stroke: #f5b301; stroke-width: 3 }
 .context-node.dim { opacity: .25 }
-.context-detail { margin-top: 6px; font-size: 12px; color: #233236 }
+.context-detail { margin-top: 5px; padding: 6px 9px; font-size: 12px; line-height: 1.45; color: #233236; background: #f5f8f7; border-left: 3px solid #c43d22; border-radius: 0 6px 6px 0 }
 .context-detail p { margin: 3px 0 }
 .context-detail .text-button { margin-left: 6px }
 
@@ -132,5 +134,34 @@
 .legend-item.fallback i { border-color: #7a4fd0; border-top-style: dashed }
 .legend-item.loss-full i, .legend-item.loss-partial i { width: 10px; height: 10px; border: 2.5px solid var(--fault); border-radius: 50% }
 .legend-item.loss-partial i { border-color: #e39a12 }
+.live-replan { border-left: 3px solid #c43d22; background: #fff6f3; border-radius: 0 7px 7px 0; padding: 7px 9px; font-size: 12px; line-height: 1.45; color: #2b2420 }
+.live-replan.reopen { border-left-color: #0b7a52; background: #f1f8f4 }
+.live-replan.retarget { border-left-color: #2563d9; background: #f2f6fd }
+.live-replan p { margin: 0 }
+.live-replan .text-button { margin-top: 3px; padding-left: 0 }
 .live-unreachable { border: 1px solid #e4c7c4; background: #fff8f7; border-radius: 7px; padding: 7px 9px }
 .live-unreachable p { margin: 0 0 4px }
+
+/* How it works: under the outcome, until closed. */
+.intro-card { border-top: 1px solid var(--line); padding-top: 11px; display: grid; gap: 7px }
+.intro-card[hidden] { display: none }
+.intro-head { display: flex; align-items: center; justify-content: space-between }
+.intro-head .eyebrow { margin: 0; font-size: 10px; color: #263b42 }
+.intro-close { all: unset; cursor: pointer; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: #50605f; font-size: 16px; line-height: 1 }
+.intro-close:hover { background: #eef3f1; color: #11201f }
+.intro-close:focus-visible { outline: 2px solid #0b7a52 }
+.intro-lead { margin: 0; font-size: 12px; line-height: 1.45; color: #233236 }
+.intro-steps { list-style: none; counter-reset: intro; margin: 0; padding: 0; display: grid; gap: 4px }
+.intro-steps li { counter-increment: intro }
+.intro-steps button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 20px 1fr; gap: 6px; width: 100%; padding: 5px 6px; border-radius: 7px;
+  font-size: 11.5px; line-height: 1.4; color: #2b3a3f; cursor: pointer }
+.intro-steps button::before { content: counter(intro); display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e3f1ea; color: #0b6b47; font-size: 10.5px; font-weight: 800 }
+.intro-steps button:hover { background: #f1f6f4 }
+.intro-steps button:focus-visible { outline: 2px solid #0b7a52; outline-offset: 1px }
+.intro-steps b { color: #11201f }
+
+.network-example { margin: 8px 0 0; font-size: 12px; color: #4c5d63 }
+.network-example .text-button { padding: 0; font-size: 12px }
+.network-steps { margin: 4px 0 6px; font-size: 12px }
+.network-steps summary { cursor: pointer; color: #2b5f8a; font-weight: 700 }
+.network-steps[open] summary { margin-bottom: 4px }

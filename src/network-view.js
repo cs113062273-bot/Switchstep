@@ -29,6 +29,9 @@ export function turnbacks(legs) {
  * @param {() => Promise<Array<{lift: string, station: string}>>} deps.notices closures in effect now
  * @param {(id: string) => void} deps.openStation opens a station in the main view
  */
+// A journey whose resilient plan differs from the fastest one.
+const EXAMPLE = { from: 'place-pktrm', entrance: 'door-pktrm-elevatorwb', to: 'place-aport' };
+
 export function setupNetworkView({ call, stations, notices, openStation }) {
   const body = document.getElementById('network-body');
   const byId = () => new Map(stations().map(station => [station.id, station]));
@@ -51,12 +54,36 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
         <label><span>To station</span><select id="net-to" required>${options(list, state.toStation, 'Choose a station')}</select></label>
         <button class="button" type="submit">Find a step-free journey</button>
       </form>
+      ${state.html ? '' : `<p class="network-example">Try <button type="button" class="text-button" data-net-example>Park Street (Boston Common elevator) → Airport</button>: four elevators on the way, and the plan for any of them failing.</p>`}
       <div id="network-result" aria-live="polite" class="network-result">${state.html || ''}</div>`;
   }
 
   async function loadEntrances(station) {
     if (!station) { entrances = []; return; }
     entrances = (await call('networkEntrances', { station })).map(point => ({ id: point.id, name: point.name }));
+  }
+
+  // The journey in a few lines: each train, and the walk through each
+  // station with the elevators it takes.
+  function outline(legs) {
+    const groups = [];
+    for (const leg of legs) {
+      const last = groups.at(-1);
+      if (leg.type === 'walk' && last?.type === 'walk' && last.station === leg.station) last.legs.push(leg);
+      else groups.push(leg.type === 'walk' ? { type: 'walk', station: leg.station, legs: [leg] } : leg);
+    }
+    return groups.map(group => {
+      if (group.type !== 'walk') {
+        return `<li class="network-leg network-ride"><b>Ride ${html(group.route)}</b> toward ${html(group.headsign)}
+          <span>· ${html(group.from.stationName)} → ${html(group.to.stationName)}</span>
+          <small>${serviceClock(group.start)} → ${serviceClock(group.end)}</small></li>`;
+      }
+      const seconds = group.legs.reduce((sum, leg) => sum + leg.seconds, 0);
+      const lifts = [...new Set(group.legs.map(leg => leg.lift).filter(Boolean))];
+      return `<li class="network-leg network-walk"><b>Walk</b> ${group.station ? `through ${html(nameOf(group.station))}` : ''}
+        <span>· ${html(group.legs[0].from.name)} → ${html(group.legs.at(-1).to.name)}</span>
+        <small>${timeText(seconds)}${lifts.length ? ` · ${lifts.length === 1 ? 'elevator' : 'elevators'} ${lifts.map(id => `#${html(id)}`).join(', ')}` : ' · no elevator'}</small></li>`;
+    }).join('');
   }
 
   function journeyHtml(result, from, toStation) {
@@ -79,7 +106,8 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       <h3>${html(nameOf(from.station))} → ${html(nameOf(journey.to.station))}</h3>
       <p class="network-summary"><strong>${timeText(journey.seconds)}</strong> · leaves ${serviceClock(journey.departure)}, arrives ${serviceClock(journey.arrival)} · ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'}</p>
       ${turns.length ? `<p class="network-turn" role="note">Includes a turnback on the ${html(turns[0].route)}: MBTA's pathways give no step-free walk between the platforms at ${html(turns[0].station)}, so the route rides out one stop and back.</p>` : ''}
-      <ol class="network-legs">${legs}</ol>
+      <ol class="network-legs">${outline(journey.legs)}</ol>
+      <details class="network-steps"><summary>Every step (${journey.legs.length})</summary><ol class="network-legs">${legs}</ol></details>
       <p class="network-meta">${html(closedNote)} · schedule ${html(date)} · arrival at ${html(journey.to.name)}</p>
       <div class="network-actions">
         <button type="button" class="text-button" data-open-station="${html(from.station)}">Open ${html(nameOf(from.station))}</button>
@@ -199,6 +227,17 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
     if (rehearse) {
       const item = rehearsals[Number(rehearse.dataset.rehearse)];
       if (item) return openStation(item.station, item);
+    }
+    if (event.target.closest('[data-net-example]')) {
+      const from = body.querySelector('#net-from');
+      if (![...from.options].some(option => option.value === EXAMPLE.from)) return;
+      from.value = EXAMPLE.from;
+      loadEntrances(EXAMPLE.from).then(() => {
+        body.querySelector('#net-entrance').innerHTML = options(entrances, EXAMPLE.entrance, 'Choose an entrance');
+        body.querySelector('#net-to').value = EXAMPLE.to;
+        body.querySelector('#network-form').requestSubmit();
+      }).catch(() => {});
+      return;
     }
     const to = event.target.closest('[data-to-station]');
     if (to) {

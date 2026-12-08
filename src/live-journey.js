@@ -25,6 +25,7 @@ export function startJourney({ station, from, to, budget = LIVE_BUDGET, pace = .
     events: [{ seq: 0, kind: 'start', at: 0, position: from }], arrived: false, notice: null
   };
   for (const lift of known) event(state, 'fail', { lift, source: 'known', discovered: false });
+  for (const lift of state.armed) event(state, 'arm', { lift });
   return state;
 }
 

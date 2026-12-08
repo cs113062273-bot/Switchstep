@@ -132,23 +132,36 @@ const SLOWER_SECONDS = 10;
 
 /**
  * How one lift changes step-free access at each entrance and platform: with
- * the lift working against out, every other journey closure unchanged. An
- * endpoint loses everything ("cut-off"), every way in ("no-entry"), every way
- * out ("no-exit"), only some connections ("partial", with the count lost out
- * of those it had), or keeps them all but some take at least ten seconds
- * longer ("slower", with the largest extra time and how many are slower).
+ * the lift working against out, every other journey closure unchanged.
+ * What a rider needs is a platform's way to and from the street (any
+ * entrance) and an entrance's way to and from the platforms; links between
+ * two platforms or two entrances do not stand in for it. An endpoint loses
+ *  - everything ("cut-off"),
+ *  - its street side ("no-street" at a platform, "no-platform" at an
+ *    entrance; `streetIn` and `streetOut` say which directions),
+ *  - every way in or out to anywhere ("no-entry", "no-exit"),
+ *  - only some connections ("partial", `lost` of the `had`),
+ *  - or none, but some take at least ten seconds longer ("slower", with the
+ *    largest extra `delay` and how many are `slower`).
  */
 export function accessLoss(graph, lift) {
   const before = reach(graph, edge => edge.facility === lift || !edge.closed);
   const after = reach(graph, edge => edge.facility !== lift && !edge.closed);
+  const kind = new Map(endpoints(graph).map(point => [point.id, point.kind]));
   const rows = [];
   for (const id of before.places) {
     const had = before.into.get(id).size + before.out.get(id).size;
     const keeps = after.into.get(id).size + after.out.get(id).size;
     if (keeps < had) {
+      const other = kind.get(id) === 'Platform' ? 'Entrance' : 'Platform';
+      const sideCount = (links, side) => [...links[side].get(id).keys()].filter(end => kind.get(end) === other).length;
+      const streetIn = sideCount(before, 'into') > 0 && sideCount(after, 'into') === 0;
+      const streetOut = sideCount(before, 'out') > 0 && sideCount(after, 'out') === 0;
       const noEntry = before.into.get(id).size > 0 && after.into.get(id).size === 0;
       const noExit = before.out.get(id).size > 0 && after.out.get(id).size === 0;
-      rows.push({ id, level: noEntry && noExit ? 'cut-off' : noEntry ? 'no-entry' : noExit ? 'no-exit' : 'partial', lost: had - keeps, had });
+      const level = noEntry && noExit ? 'cut-off' : streetIn || streetOut ? (other === 'Entrance' ? 'no-street' : 'no-platform')
+        : noEntry ? 'no-entry' : noExit ? 'no-exit' : 'partial';
+      rows.push({ id, kind: kind.get(id), level, streetIn, streetOut, lost: had - keeps, had });
       continue;
     }
     let delay = 0, slower = 0;
@@ -158,9 +171,27 @@ export function accessLoss(graph, lift) {
         if (extra >= SLOWER_SECONDS) { slower++; delay = Math.max(delay, extra); }
       }
     }
-    if (slower) rows.push({ id, level: 'slower', lost: 0, had, slower, delay });
+    if (slower) rows.push({ id, kind: kind.get(id), level: 'slower', lost: 0, had, slower, delay });
   }
   return rows;
+}
+
+// Whether a loss leaves a place without a step-free connection it needs.
+export const completeLoss = level => !!level && !['partial', 'slower'].includes(level);
+
+// One line for a loss, as accessLoss returns it.
+export function lossText(loss) {
+  const both = loss.streetIn && loss.streetOut;
+  const clock = seconds => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
+  switch (loss.level) {
+    case 'cut-off': return 'No step-free access left';
+    case 'no-street': return both ? 'No step-free route to or from the street' : loss.streetOut ? 'No step-free way out to the street' : 'No step-free way in from the street';
+    case 'no-platform': return both ? 'No step-free route to or from any platform' : loss.streetOut ? 'No step-free way to the platforms' : 'No step-free way back from the platforms';
+    case 'no-entry': return 'No step-free way in';
+    case 'no-exit': return 'No step-free way out';
+    case 'slower': return `Step-free trips up to ${clock(loss.delay)} slower`;
+    default: return `${loss.lost} of ${loss.had} step-free links lost`;
+  }
 }
 
 /**
@@ -191,7 +222,16 @@ export function contextGraph(query, graph, state, { focus = '', id = JOURNEY_ID 
   const all = [...lifts, ...resolvedLifts];
   if (!all.length) return { nodes: [...nodes.values()], links, lifts: [], events, routesKnown: null };
   const chain = lifts.length ? query(chainCypher, { station: state.station, lifts, id }) : [];
-  const losses = new Map(lifts.map(lift => [lift, accessLoss(graph, lift)]));
+  // Every place that loses a connection is shown; of those only slowed, the
+  // largest slowdowns, so a big station's graph stays readable.
+  const slowerShown = 5;
+  const hiddenSlower = new Map();
+  const losses = new Map(lifts.map(lift => {
+    const rows = accessLoss(graph, lift);
+    const slower = rows.filter(row => row.level === 'slower').sort((a, b) => b.delay - a.delay);
+    hiddenSlower.set(lift, Math.max(0, slower.length - slowerShown));
+    return [lift, [...rows.filter(row => row.level !== 'slower'), ...slower.slice(0, slowerShown)]];
+  }));
   const affected = new Set([...chain.flatMap(row => [row.from, row.to]), ...[...losses.values()].flat().map(row => row.id)]);
   const services = query(servicesCypher, { station: state.station, points: [...affected] });
   const routesKnown = query(servedCypher, { station: state.station })[0]?.platforms > 0;
@@ -224,7 +264,7 @@ export function contextGraph(query, graph, state, { focus = '', id = JOURNEY_ID 
       const node = placeNode(item.id);
       // A place keeps the strongest loss any elevator out gives it.
       const strength = level => ({ slower: 1, partial: 2 }[level] || (level ? 3 : 0));
-      if (strength(item.level) > strength(node.loss)) node.loss = item.level;
+      if (strength(item.level) > strength(node.loss)) Object.assign(node, { loss: item.level, streetIn: item.streetIn, streetOut: item.streetOut });
       node.lost = Math.max(node.lost || 0, item.lost);
       node.delay = Math.max(node.delay || 0, item.delay || 0);
       node.slower = Math.max(node.slower || 0, item.slower || 0);
@@ -232,13 +272,13 @@ export function contextGraph(query, graph, state, { focus = '', id = JOURNEY_ID 
       link(`lift:${lift}`, `place:${item.id}`, `${state3 === 'failed' ? '' : 'WOULD_'}${{ partial: 'NARROW', slower: 'SLOW' }[item.level] || 'CUT'}`);
     }
     const describe = item => ({ id: item.id, name: point.get(item.id)?.name || item.id, kind: point.get(item.id)?.kind || '', level: item.level,
-      lost: item.lost, had: item.had, delay: item.delay || 0, slower: item.slower || 0 });
+      streetIn: !!item.streetIn, streetOut: !!item.streetOut, lost: item.lost, had: item.had, delay: item.delay || 0, slower: item.slower || 0, text: lossText(item) });
     facts.push({ lift, name, state: state3 === 'failed' ? 'out' : 'inspected',
       failure: failure ? { seq: failure.seq, at: failure.at, discovered: !!failure.discovered, source: failure.source, before: failure.before, after: failure.after } : null,
       legs: legs.length, walked: legs.filter(row => row.uses.includes('WALKED')).length, planned: legs.filter(row => row.uses.includes('PLANS')).length,
       wasPlanned: legs.filter(row => planned.has(row.leg)).length,
-      cuts: loss.filter(item => !['partial', 'slower'].includes(item.level)).map(describe), narrows: loss.filter(item => item.level === 'partial').map(describe),
-      slows: loss.filter(item => item.level === 'slower').map(describe),
+      cuts: loss.filter(item => completeLoss(item.level)).map(describe), narrows: loss.filter(item => item.level === 'partial').map(describe),
+      slows: loss.filter(item => item.level === 'slower').map(describe), moreSlower: hiddenSlower.get(lift) || 0,
       notices: history.get(lift) || 0 });
   }
   for (const row of services) {

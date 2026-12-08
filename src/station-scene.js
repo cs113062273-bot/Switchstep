@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { glazedShaft, pointFinish, stationDeck, stationTextures } from './station-materials.js';
 import { replayTrace } from './replay-trace.js';
 import { backupRoute, mappedModel, recoveryWalks, sharedRoute } from './routing.js';
+import { completeLoss, lossText } from './journey-context.js';
 import { buildGroundStation, buildUpperStation } from './station-architecture.js';
 import { dressDeck, overlapArea, stationTraits } from './station-scenery.js';
 
@@ -436,7 +437,7 @@ export class StationScene {
     // Places at one spot in the model get one ring, in the colour of the
     // strongest loss, and one label; labels of nearby places move clear of
     // each other with the other route labels.
-    const strength = level => ({ slower: 1, partial: 2 }[level] || 3);
+    const strength = level => completeLoss(level) ? 3 : level === 'partial' ? 2 : 1;
     const spots = new Map();
     for (const loss of live.losses || []) {
       const item = positions.get(loss.point);
@@ -445,19 +446,23 @@ export class StationScene {
       if (near) near.losses.push(loss);
       else spots.set(loss.point, { item, losses: [loss] });
     }
-    for (const { item, losses } of spots.values()) {
+    // Labels for every lost connection; of the slowdowns, the two largest.
+    const slowLabels = new Set([...spots.values()].filter(spot => spot.losses.every(row => row.level === 'slower'))
+      .sort((a, b) => Math.max(...b.losses.map(row => row.delay || 0)) - Math.max(...a.losses.map(row => row.delay || 0))).slice(0, 2));
+    for (const spot of spots.values()) {
+      const { item, losses } = spot;
       const loss = losses.reduce((best, row) => strength(row.level) > strength(best.level)
         || (row.level === best.level && (row.delay || row.lost) > (best.delay || best.lost)) ? row : best);
-      const complete = !['partial', 'slower'].includes(loss.level);
+      const complete = completeLoss(loss.level);
       const paint = new THREE.MeshBasicMaterial({ color: complete ? color.closed : loss.level === 'slower' ? 0xd8b100 : 0xe39a12, transparent: true, opacity: .85, depthTest: false });
       const halo = new THREE.Mesh(new THREE.TorusGeometry(Math.max(grip * 3.6, floorHeight * .1), grip * (complete ? .6 : .42), 8, 36), paint);
       halo.rotation.x = Math.PI / 2;
       halo.position.copy(item.p).add(rise(.25));
       halo.renderOrder = 4;
       model.add(halo);
-      const text = { 'cut-off': 'No step-free access', 'no-entry': 'No step-free way in', 'no-exit': 'No step-free way out' }[loss.level]
-        || (loss.level === 'slower' ? `Up to ${Math.floor(loss.delay / 60)}m ${String(loss.delay % 60).padStart(2, '0')}s slower` : `${loss.lost} of ${loss.had} step-free links lost`);
+      const text = lossText(loss);
       const names = [...new Set(losses.map(row => name(row.point)))].join(' / ');
+      if (loss.level === 'slower' && !slowLabels.has(spot)) continue;
       this.marker(item.p.clone().add(rise(.9)), `${text} · ${names}`, { className: `route-marker loss-marker ${complete ? 'complete' : loss.level}` });
     }
     // Where each elevator out was found or reported.
@@ -1128,7 +1133,7 @@ export class StationScene {
     const rank = element => element.classList.contains('outage-marker') ? (element.classList.contains('replay-pin-hidden') ? -1 : 0)
       : element.matches('.shaft-marker.failed, .shaft-marker.selected') ? .2
       : element.classList.contains('endpoint-marker') ? .3
-      : element.classList.contains('loss-marker') ? .35
+      : element.classList.contains('loss-marker') ? (element.classList.contains('slower') ? 1 : .35)
       : element.classList.contains('shaft-marker') ? (element.classList.contains('minor-shaft') ? 1 : .5)
       : element.classList.contains('level-marker') ? 3 : -1;
     const taken = [];

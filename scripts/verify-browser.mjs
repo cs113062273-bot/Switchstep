@@ -21,6 +21,11 @@ const cases = [
 ];
 
 function watch(page) {
+  // Riders' reports come from the public GitHub API, which rate-limits a
+  // shared CI runner (403). The check runs offline with no open reports; the
+  // report test routes its own issues over this.
+  page.route('https://api.github.com/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' }, body: '[]' }));
   page.on('pageerror', error => failures.push(error.message));
   page.on('console', message => {
     if (message.text().includes('Unable to render the station model')) failures.push(message.text());
