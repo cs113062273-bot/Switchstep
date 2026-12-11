@@ -7,3 +7,5 @@ artifacts/
 scripts/.mcp-*.mjs
 .*.tmp.mjs
 scratch-tmp/
+
+docs/review-screenshots/
