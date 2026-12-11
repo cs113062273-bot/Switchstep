@@ -18,18 +18,23 @@ export function parseLiveAlerts(json, at = Math.floor(Date.now() / 1000)) {
     const a = alert.attributes || {};
     if (a.effect !== 'ELEVATOR_CLOSURE') continue;
     const periods = a.active_period || [];
-    const active = !periods.length || periods.some(period => (seconds(period.start) ?? 0) <= at && (seconds(period.end) ?? Infinity) > at);
+    const activePeriods = periods.filter(period => (seconds(period.start) ?? 0) <= at && (seconds(period.end) ?? Infinity) > at);
+    const active = !periods.length || activePeriods.length > 0;
     if (!active) continue;
     const entities = a.informed_entity || [];
     const lifts = [...new Set(entities.map(entity => entity.facility).filter(Boolean).map(String))];
+    const stations = [...new Set(entities.map(entity => entity.stop).filter(stop => stop?.startsWith('place-')))];
     for (const lift of lifts) {
       const own = entities.filter(entity => String(entity.facility) === lift);
+      // Unqualified stop entities can be attributed only when the alert names
+      // a single facility; otherwise their facility association is unknown.
+      const related = lifts.length === 1 ? entities.filter(entity => !entity.facility || String(entity.facility) === lift) : own;
       notices.push({
         id: String(alert.id), lift,
-        station: own.map(entity => entity.stop).find(stop => stop?.startsWith('place-')) || '',
-        stops: [...new Set(own.map(entity => entity.stop).filter(stop => stop && !stop.startsWith('place-')))],
+        station: related.map(entity => entity.stop).find(stop => stop?.startsWith('place-')) || (stations.length === 1 ? stations[0] : ''),
+        stops: [...new Set(related.map(entity => entity.stop).filter(stop => stop && !stop.startsWith('place-')))],
         title: a.header || '', guidance: a.description || '',
-        start: seconds(periods[0]?.start) ?? seconds(a.created_at), updated: seconds(a.updated_at) ?? seconds(a.created_at)
+        start: activePeriods.length ? Math.min(...activePeriods.map(period => seconds(period.start) ?? seconds(a.created_at) ?? at)) : seconds(a.created_at), updated: seconds(a.updated_at) ?? seconds(a.created_at)
       });
     }
   }

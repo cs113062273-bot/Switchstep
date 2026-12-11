@@ -1,5 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -12,8 +15,7 @@ import { checkTrips, liveImpact, networkImpact, recoveryAnalysis } from '../src/
 import { fetchLiveAlerts, LIVE_ALERTS_PAGE } from '../src/live.js';
 import { nativeGraph } from './native.mjs';
 import { resilientJourney } from '../src/network-resilience.js';
-import { applyAction, finishState, planFrom, startJourney } from '../src/live-journey.js';
-import { contextGraph, writeJourney } from '../src/journey-context.js';
+import { annotateJourneyEvents, applyAction, finishState, planFrom, startJourney } from '../src/live-journey.js';
 
 const path = process.argv[2] || fileURLToPath(new URL('../store/mbta.rl', import.meta.url));
 const store = nativeGraph(path, true);
@@ -32,6 +34,7 @@ server.registerTool = (name, config, handler) => register(name, config, async (a
   return response({ inputReadAs: readAs, ...result.structuredContent });
 });
 const source = query('MATCH (s:DataSource) RETURN properties(s) AS metadata')[0]?.metadata || {};
+const scheduleSource = query('MATCH (t:TimetableSource) RETURN t.from AS from, t.through AS through')[0] || null;
 
 // Agents often pass names where IDs are expected, or make up an ID from the
 // station name (place-bway for Broadway). Exact IDs and names are used as
@@ -65,7 +68,7 @@ function matchPlaces(places, input, stationName = '') {
   const own = new Set(words(stationName));
   const wanted = words(input).filter(word => !own.has(word));
   if (!wanted.some(word => /[a-z]{3}/.test(word))) return [];
-  const kind = /(platform|track)/i.test(input) ? 'Platform' : /(entrance|door|exit)/i.test(input) ? 'Entrance' : '';
+  const kind = /\b(platform|track)/i.test(input) ? 'Platform' : /\b(entrance|door|exit)/i.test(input) ? 'Entrance' : '';
   return places.filter(point => (!kind || point.kind === kind) && (() => { const have = new Set([...words(point.name), ...fold(point.id).split(' ')]); return wanted.every(word => have.has(word)); })());
 }
 function placeId(data, input, role) {
@@ -203,8 +206,13 @@ server.registerTool('plan_archived_rail_detour', {
   const replay = archivedScenario(query, station, entry);
   const data = getStation(query, station, replay.closed, pace);
   const from = placeId(data, fromInput, 'from'), to = placeId(data, toInput, 'to');
-  return response({ notice: replay.selected, closed: replay.closed, model: 'Published GTFS departures and archived closure context',
-    ...archiveDetour(query, data, from, to, replay.selected.start, replay.closed, pace, replay.selected) });
+  try {
+    return response({ notice: replay.selected, closed: replay.closed, model: 'Published GTFS departures and archived closure context',
+      ...archiveDetour(query, data, from, to, replay.selected.start, replay.closed, pace, replay.selected) });
+  } catch (error) {
+    if (error.code !== 'SCHEDULE_UNAVAILABLE') throw error;
+    return response({ status: 'SCHEDULE_UNAVAILABLE', answer: error.message, notice: replay.selected, scheduleSource });
+  }
 });
 
 server.registerTool('plan_step_free_transfer', {
@@ -381,7 +389,7 @@ server.registerTool('elevators_out_now', {
       strandedPlatforms: row.stranded.map(({ platform, name, noEntry, noExit }) => ({ platform, name, noEntry, noExit })),
       lifts: row.lifts.map(lift => ({ lift: lift.lift, name: lift.name, alert: lift.alert, title: lift.title,
         daysOut: days(lift.start), daysSinceUpdate: days(lift.updated), reopeningRestores: lift.restores,
-        reopeningFreesPlatforms: lift.frees, alertLeavesOut: lift.missing, alertNamesInstead: lift.namedInstead }))
+        reopeningFreesPlatforms: lift.frees, reopeningRestoresDirections: lift.directionsRestored, alerts: lift.alerts, alertLeavesOut: lift.missing, alertNamesInstead: lift.namedInstead }))
     })),
     outsideMappedPathways: id ? [] : impact.unmapped.map(({ lift, station, title, reason }) => ({ lift, station, title,
       reason: reason === 'station' ? 'station not in the mapped pathways' : 'elevator not in the mapped pathways' }))
@@ -408,10 +416,11 @@ server.registerTool('check_trip_now', {
     slower: `Still step-free inside the station, but ${minutes(trip.seconds)} instead of ${minutes(trip.usualSeconds)}${out ? ` because ${out} is out` : ''}.`,
     detour: `The usual route is cut${out ? ` by ${out}` : ''}. Another doorway still works: ${name(trip.alternative?.from)} to ${name(trip.alternative?.to)}, ${minutes(trip.alternative?.seconds)}.`,
     cut: `No step-free route now${out ? `: ${out} is out` : ''} and no other doorway reaches it.`,
-    none: 'GTFS maps no step-free route for this trip even with every elevator working.'
+    none: 'GTFS maps no step-free route for this trip even with every elevator working.',
+    unknown: `Access cannot be confirmed: closed ${trip.unmappedLifts.map(id => `#${id}`).join(', ')} ${trip.unmappedLifts.length === 1 ? 'is' : 'are'} not mapped to pathways at this station.`
   }[trip.status];
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, station, from, to, status: trip.status, answer,
-    usualSeconds: trip.usualSeconds, seconds: trip.seconds, closedOnUsualRoute: trip.lifts, closedAtStation: trip.closed,
+    usualSeconds: trip.usualSeconds, seconds: trip.seconds, closedOnUsualRoute: trip.lifts, closedAtStation: trip.closed, unmappedClosedLifts: trip.unmappedLifts, mappedStatus: trip.mappedStatus,
     alternative: trip.alternative, alerts: live.notices.filter(notice => notice.station === station).map(({ id, lift, title }) => ({ id, lift, title })) });
 });
 
@@ -426,11 +435,15 @@ function networkNow(notices) {
   const at = Math.floor(Date.now() / 1000);
   const { date, seconds } = bostonTime(at);
   const key = `${date}|${closed.join(',')}`;
-  if (networkMemo?.key !== key) networkMemo = { key, network: networkAt(query, at, closed).network, closed, date };
-  return { ...networkMemo, seconds };
+  if (networkMemo?.key !== key) {
+    try { networkMemo = { key, network: networkAt(query, at, closed).network, closed, date }; }
+    catch (error) { if (error.code === 'SCHEDULE_UNAVAILABLE') return { unavailable: error.message, date, closed }; throw error; }
+  }
+  const unmapped = [...new Set(notices.filter(notice => !owner.has(notice.lift)).map(notice => notice.lift))];
+  return { ...networkMemo, seconds, unmapped };
 }
 const clock = seconds => serviceClock(seconds);
-const scope = 'Rapid transit, light rail and the Silver Line on the MBTA schedule, wheelchair-accessible trips only. Bus routes and commuter rail are not modelled.';
+const scope = `Rapid transit, light rail and the Silver Line on the MBTA schedule, wheelchair-accessible trips only. Bus routes and commuter rail are not modelled. ${scheduleSource ? `Bundled timetable: ${scheduleSource.from} to ${scheduleSource.through}.` : 'Timetable coverage is unknown.'}`;
 
 server.registerTool('plan_network_journey', {
   title: 'Step-free journey from one station to another, now',
@@ -442,20 +455,21 @@ server.registerTool('plan_network_journey', {
   const toStation = stationId(toInput);
   const from = placeId(getStation(query, fromStation), entranceInput, 'from');
   const live = await liveNotices();
-  const { network, seconds, closed, date } = networkNow(live.notices);
+  const { network, seconds, closed, date, unavailable, unmapped } = networkNow(live.notices);
+  if (unavailable) return response({ status: 'SCHEDULE_UNAVAILABLE', answer: unavailable, scheduleDate: date, scope, fromStation, from, toStation, closedNow: closed });
   const exits = new Set(getStation(query, toStation).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
-  if (!exits.size) throw new Error(`${toStation} has no mapped step-free street entrance.`);
+  if (!exits.size) return response({ status: 'DATA_INCOMPLETE', answer: `No entrance at ${toStation} is marked accessible in the mapped data; this does not establish inaccessibility.`, scheduleDate: date, scheduleSource, scope, fromStation, from, toStation });
   const journey = journeyPlan(network, from, exits, seconds);
   const closedText = closed.length ? `${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied` : 'no lift closed now';
   const answer = journey
-    ? `Step-free, ${minutes(journey.seconds)}: leave ${clock(journey.departure)}, arrive ${clock(journey.arrival)} at ${journey.to.name}, ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'} (${closedText}).`
-    : `No step-free journey to ${toStation} within three hours and three trains (${closedText}).`;
+    ? `Mapped step-free route, ${minutes(journey.seconds)}: leave ${clock(journey.departure)}, arrive ${clock(journey.arrival)} at ${journey.to.name}, ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'} (${closedText}).${unmapped?.length ? ' Some reported closures are outside the mapped network; their impact is unknown.' : ''}`
+    : `No mapped step-free journey to ${toStation} within three hours and three trains (${closedText}).`;
   const legs = journey?.legs.map(leg => leg.type === 'ride'
     ? { type: 'ride', route: leg.route, headsign: leg.headsign, from: leg.from.stationName, to: leg.to.stationName, leave: clock(leg.start), arrive: clock(leg.end) }
     : { type: 'walk', from: leg.from.name, to: leg.to.name, seconds: leg.seconds, lift: leg.lift, station: leg.station });
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, toStation,
-    status: journey ? 'found' : 'none', answer, seconds: journey?.seconds ?? null, rides: journey?.rides ?? null, legs: legs ?? [],
-    closedNow: closed });
+    status: journey ? 'found' : 'none', routeStatus: unmapped?.length ? 'DATA_INCOMPLETE' : journey ? 'REACHABLE' : 'UNREACHABLE', answer, seconds: journey?.seconds ?? null, rides: journey?.rides ?? null, legs: legs ?? [],
+    closedNow: closed, unmappedClosures: unmapped, dataIncomplete: !!unmapped?.length });
 });
 
 server.registerTool('network_reach', {
@@ -467,13 +481,15 @@ server.registerTool('network_reach', {
   const fromStation = stationId(fromInput, [entranceInput]);
   const from = placeId(getStation(query, fromStation), entranceInput, 'from');
   const live = await liveNotices();
-  const { network, seconds, closed, date } = networkNow(live.notices);
+  const { network, seconds, closed, date, unavailable, unmapped } = networkNow(live.notices);
+  if (unavailable) return response({ status: 'SCHEDULE_UNAVAILABLE', answer: unavailable, scheduleDate: date, scope, fromStation, from, closedNow: closed });
   const rows = networkReach(network, from, seconds);
   const reached = rows.filter(row => row.reached);
   const within = limit => reached.filter(row => row.seconds <= limit * 60).length;
-  const answer = `${reached.length} of ${rows.length} stations reachable step-free within three hours; ${within(30)} within 30 minutes and ${within(60)} within an hour (${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied).`;
+  const unknown = rows.filter(row => row.status === 'DATA_INCOMPLETE').length;
+  const answer = `${reached.length} of ${rows.length} stations reachable on mapped step-free routes within three hours; ${within(30)} within 30 minutes and ${within(60)} within an hour (${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now applied).${unknown ? ` ${unknown} stations lack a confirmed accessible entrance in the data.` : ''}${unmapped?.length ? ' Some reported closures are not mapped.' : ''}`;
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, status: 'ok', answer,
-    closedNow: closed, reachable: rows.map(row => ({ station: row.station, name: row.name, reached: row.reached,
+    closedNow: closed, unmappedClosures: unmapped, dataIncomplete: !!unmapped?.length || unknown > 0, reachable: rows.map(row => ({ station: row.station, name: row.name, reached: row.reached, status: row.status,
       minutes: row.seconds == null ? null : Math.round(row.seconds / 6) / 10, rides: row.rides, arrival: row.arrival == null ? null : clock(row.arrival) })) });
 });
 
@@ -482,16 +498,17 @@ server.registerTool('network_reach', {
 let openMemo = null;
 server.registerTool('plan_network_repairs', {
   title: 'Which closed elevators to repair first, across the network',
-  description: `For the elevators out now, the order of repair that restores the most platforms with a step-free way in and out, measured on the schedule's routes and ignoring the clock. ${scope} Decided by the graph; read answer. A plan is an upper bound: check any trip with plan_network_journey.`,
+  description: `For mapped elevators out now, choose repairs to restore platforms with a mapped step-free way in and out, using station pathways and ignoring the clock. Exact for small searches; bounded approximate for larger searches. ${scope} Check a particular trip with plan_network_journey.`,
   inputSchema: { budget: z.number().int().min(1).max(5).optional().describe('How many lifts can be reopened together. Default 3.') },
   annotations: liveOnly
 }, async ({ budget = 3 }) => {
   const live = await liveNotices();
   const owner = liftOwners();
   const closed = [...new Set(live.notices.filter(notice => owner.has(notice.lift)).map(notice => `${owner.get(notice.lift)}/${notice.lift}`))].sort();
+  const unmapped = [...new Set(live.notices.filter(notice => !owner.has(notice.lift)).map(notice => notice.lift))];
   const at = Math.floor(Date.now() / 1000);
   const { date } = bostonTime(at);
-  if (openMemo?.date !== date) openMemo = { date, network: networkAt(query, at, []).network };
+  if (openMemo?.date !== date) openMemo = { date, network: networkAt(query, at, [], .9, false).network };
   const name = key => stations.find(item => item.id === key.split('/')[0])?.name || key.split('/')[0];
   const lift = key => `#${key.split('/')[1]} at ${name(key)}`;
   const plan = repairPlan(openMemo.network, closed, { budget });
@@ -500,13 +517,13 @@ server.registerTool('plan_network_repairs', {
   const stranded = plan.stranded.map(row => `${row.name} at ${row.station}`);
   const strandedText = stranded.length ? ` Stranded now: ${stranded.join('; ')}.` : '';
   const reopenText = plan.plan.reopen.length
-    ? `Reopening ${plan.plan.reopen.map(lift).join(' and ')} restores ${restored} of them${plan.plan.reopen.length < plan.plan.budget ? ', the fewest lifts that restore the most' : ''}.`
-    : 'Reopening any ' + plan.plan.budget + ' of them restores none of them.';
+    ? `Reopening ${plan.plan.reopen.map(lift).join(' and ')} restores ${restored} of them${plan.plan.method === 'exact' && plan.plan.reopen.length < plan.plan.budget ? ', the fewest lifts that restore the most' : ''}.${plan.plan.method !== 'exact' ? ' This is a bounded approximate search, not a proven optimum.' : ''}`
+    : plan.plan.method === 'exact' ? 'No combination within the budget restores any of them.' : 'The bounded approximate search found no restoring combination; an unsearched combination may help.';
   const answer = closed.length === 0
     ? 'No elevator is out now, so there is nothing to repair.'
     : `${closed.length} ${closed.length === 1 ? 'elevator is' : 'elevators are'} out now, leaving ${lost} platform${lost === 1 ? '' : 's'} with no step-free way in or out.${strandedText} ${reopenText}`;
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, status: 'ok', answer,
-    closedNow: closed, platformsServedAllOpen: plan.allOpen, platformsServedNow: plan.current, platformsStrandedNow: lost,
+    closedNow: closed, unmappedClosures: unmapped, dataIncomplete: !!unmapped.length, platformsServedAllOpen: plan.allOpen, platformsServedNow: plan.current, platformsStrandedNow: lost,
     plan: { budget: plan.plan.budget, reopen: plan.plan.reopen.map(key => ({ lift: key, label: lift(key) })), method: plan.plan.method,
       platformsServed: plan.plan.served, restored },
     stranded: plan.stranded.map(row => ({ platform: row.name, station: row.station, stationId: row.station_id })),
@@ -523,13 +540,14 @@ server.registerTool('plan_resilient_network_journey', {
   const toStation = stationId(toInput);
   const from = placeId(getStation(query, fromStation), entranceInput, 'from');
   const live = await liveNotices();
-  const { network, seconds, closed, date } = networkNow(live.notices);
+  const { network, seconds, closed, date, unavailable, unmapped } = networkNow(live.notices);
+  if (unavailable) return response({ status: 'SCHEDULE_UNAVAILABLE', answer: unavailable, scheduleDate: date, scope, fromStation, from, toStation, closedNow: closed });
   const exits = new Set(getStation(query, toStation).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
-  if (!exits.size) throw new Error(`${toStation} has no mapped step-free street entrance.`);
+  if (!exits.size) return response({ status: 'DATA_INCOMPLETE', answer: `No entrance at ${toStation} is marked accessible in the mapped data; this does not establish inaccessibility.`, scheduleDate: date, scheduleSource, scope, fromStation, from, toStation });
   const result = resilientJourney(network, from, exits, seconds);
   if (!result) {
     return response({ source: liveSource(live), scheduleDate: date, scope, fromStation, from, toStation, status: 'none',
-      answer: `No step-free journey to ${toStation} within three hours and three trains.`, closedNow: closed });
+      answer: `No mapped step-free journey to ${toStation} within three hours and three trains.`, closedNow: closed, unmappedClosures: unmapped, dataIncomplete: !!unmapped?.length });
   }
   const view = route => ({
     leave: clock(route.departure), arrive: clock(route.arrival), minutes: Math.round(route.seconds / 6) / 10, rides: route.rides,
@@ -541,19 +559,38 @@ server.registerTool('plan_resilient_network_journey', {
   const chosen = result.resilient;
   const worst = route => route.worst == null ? 'a failure there leaves no step-free way on' : `worst case arrival ${clock(route.worst)}`;
   const single = result.singlePoints.map(item => `#${item.lift} at ${item.stationName}`);
-  const answer = (result.same
+  const answer = (!result.feasible
+    ? `No journey within 15 minutes of the earliest has a finite recovery for every avoidable elevator failure in this model. The earliest arrives ${clock(result.fastest.arrival)}; it is shown as a reference, not a resilient optimum.`
+    : result.same
     ? `The earliest journey is also the resilient one: no journey within 15 minutes of it has a smaller worst case. Arrive ${clock(chosen.arrival)}, ${worst(chosen)}.`
     : `Take the resilient journey${chosen.avoids.length ? ` that skips #${chosen.avoids.join(', #')}` : ''}: arrive ${clock(chosen.arrival)} (earliest ${clock(result.fastest.arrival)}); with one avoidable elevator out on arrival, worst ${chosen.worstAvoidable == null ? 'stranded' : clock(chosen.worstAvoidable)} against ${result.fastest.worstAvoidable == null ? 'stranded' : clock(result.fastest.worstAvoidable)}.`)
     + (single.length ? ` Single point of failure: ${single.join(', ')}; check it before leaving.` : '');
   return response({ source: liveSource(live), statusPage: LIVE_ALERTS_PAGE, scheduleDate: date, scope, fromStation, from, toStation,
-    status: 'found', answer, resilient: view(chosen), earliest: view(result.fastest), sameJourney: result.same,
+    status: result.feasible ? 'found' : 'no_finite_resilient_journey', answer, resilient: result.feasible ? view(chosen) : null, earliest: view(result.fastest), sameJourney: result.same, feasible: result.feasible,
     singlePointsOfFailure: result.singlePoints.map(item => ({ lift: item.lift, station: item.stationName })),
-    method: 'exact minimax over journeys within 15 minutes of the earliest', boundedSearches: result.checks, closedNow: closed });
+    method: result.feasible ? 'exact minimax over journeys within 15 minutes of the earliest' : 'no finite avoidable-failure recovery found within the search bounds', boundedSearches: result.checks, closedNow: closed, unmappedClosures: unmapped, dataIncomplete: !!unmapped?.length });
 });
 
 // A journey through one station, walked step by step. The journey is written
-// into the graph inside a transaction that is rolled back, so the context is
-// read with the same Cypher the browser uses and the store is left unchanged.
+// into an isolated temporary copy, in a transaction that is rolled back.
+// The child process exits before the copy is removed, including on Windows
+// where the native binding keeps database handles open until process exit.
+function journeyContext(graph, state, plan) {
+  const directory = mkdtempSync(join(tmpdir(), 'switchstep-journey-'));
+  try {
+    const copy = join(directory, 'station.rl');
+    copyFileSync(path, copy);
+    if (existsSync(`${path}.wal`)) copyFileSync(`${path}.wal`, `${copy}.wal`);
+    const child = spawnSync(process.execPath, [fileURLToPath(new URL('./journey-context-temp.mjs', import.meta.url)), copy], {
+      input: JSON.stringify({ graph, state, plan }), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+    });
+    if (child.error) throw child.error;
+    if (child.status !== 0) throw new Error(`Could not read temporary journey context: ${(child.stderr || '').trim() || child.signal || child.status}`);
+    return JSON.parse(child.stdout);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
 const actionSchema = z.object({
   type: z.enum(['step', 'lift', 'finish', 'move', 'relocate', 'back', 'fail', 'arm', 'reopen', 'retarget', 'choose', 'fallback'])
     .describe('step: one pathway; lift: to the next elevator landing (or ride it and go on); finish: to the destination; move: walk to point over open step-free pathways (refused if there is none); relocate: correct the position to point without walking; back: undo one pathway; fail: elevator out now; arm: elevator fails when reached; reopen; retarget: new destination; choose: resilient or fastest; fallback: take fallback number index'),
@@ -573,46 +610,45 @@ server.registerTool('walk_station_journey', {
   const from = placeId(data, fromInput, 'from');
   const to = placeId(data, toInput, 'to');
   const lifts = stationLifts(station);
-  for (const lift of closed) if (!lifts.has(lift)) throw new Error(`Unknown lift at ${data.name}: ${lift}. Lifts: ${[...lifts].join(', ')}`);
+  closed = liftIds(data, closed);
   let state = startJourney({ station, from, to, choice, closed });
   const refused = [];
   const read = current => getStation(query, station, current.closed, current.pace);
-  for (const action of actions) {
+  annotateJourneyEvents(read, null, state, planFrom(read(state), state));
+  for (const requested of actions) {
+    const action = { ...requested };
+    if (action.lift) action.lift = liftIds(data, [action.lift])[0];
+    if (action.to) action.to = placeId(data, action.to, 'to');
+    if (action.point) {
+      const matches = data.points.filter(point => point.id === action.point || fold(point.name) === fold(action.point));
+      if (matches.length !== 1) throw new Error(`Point "${action.point}" is ${matches.length ? 'ambiguous' : 'not mapped'} at ${data.name}; provide a unique point ID.`);
+      action.point = matches[0].id;
+    }
     if (action.lift && !lifts.has(action.lift)) throw new Error(`Unknown lift at ${data.name}: ${action.lift}. Lifts: ${[...lifts].join(', ')}`);
     const graph = read(state);
     const next = applyAction(graph, state, planFrom(graph, state), action);
     if (next.notice?.kind === 'unreachable') refused.push({ action: action.type, point: next.notice.point, reason: 'no open step-free pathway from the current position' });
-    for (const item of next.events.slice(state.events.length)) {
-      if (item.kind !== 'fail') continue;
-      const known = { ...next, closed: state.closed };
-      item.remainingBefore = planFrom(read(known), known).route?.seconds ?? null;
-    }
-    state = finishState(read(next), next);
+    finishState(read(next), next);
+    annotateJourneyEvents(read, state, next, planFrom(read(next), next));
+    state = next;
   }
   const graph = read(state);
   const plan = planFrom(graph, state);
-  store.connection.begin();
-  let context;
-  try {
-    writeJourney(query, state, plan);
-    context = contextGraph(query, graph, state);
-  } finally {
-    store.connection.rollback();
-  }
+  const context = journeyContext(graph, state, plan);
   const name = id => data.points.find(point => point.id === id)?.name || id;
   const remaining = plan.route?.seconds;
   const answer = state.arrived ? `Arrived at ${name(state.position)} after ${minutes(state.elapsed)}.`
     : plan.route ? `At ${name(state.position)} after ${minutes(state.elapsed)}; ${minutes(remaining)} to go on the ${state.choice} plan${plan.route.worst == null ? ', and an elevator ahead failing would leave no step-free way on' : plan.route.worst > remaining ? `, ${minutes(plan.route.worst)} if an elevator ahead fails` : ''}.`
-    : `At ${name(state.position)}: no step-free route to ${name(to)} from here. ${plan.options.length ? `Fallbacks: ${plan.options.map((option, index) => `${index}: ${option.kind === 'exit' ? `leave by ${name(option.to)}` : `re-enter at ${name(option.from)}`}`).join('; ')}.` : 'No other doorway is reachable step-free.'}${plan.restoration ? ` Reopening #${plan.restoration.facilities.join(' and #')} would reconnect it.` : ''}`;
+    : `At ${name(state.position)}: no mapped step-free route to ${name(state.to)} from here. ${plan.options.length ? `Fallbacks: ${plan.options.map((option, index) => `${index}: ${option.kind === 'exit' ? `leave by ${name(option.to)}` : `re-enter at ${name(option.from)}`}`).join('; ')}.` : 'No other doorway is mapped as reachable step-free.'}${plan.restoration ? ` Reopening #${plan.restoration.facilities.join(' and #')} would reconnect it.` : ''}`;
   return response({ station, status: state.arrived ? 'arrived' : plan.route ? 'on_route' : 'cut', answer,
     position: { id: state.position, name: name(state.position) }, elapsedSeconds: state.elapsed, closed: state.closed,
     timeline: state.events.map(item => ({ kind: item.kind, at: item.at, lift: item.lift, place: name(item.to || item.position),
-      remainingBefore: item.remainingBefore, discovered: item.discovered })),
+      remainingBefore: item.remainingBefore, remainingAfter: item.remainingAfter, worstBefore: item.worstBefore, worstAfter: item.worstAfter, discovered: item.discovered, destination: item.to })),
     plan: plan.route ? { seconds: remaining, worstSeconds: plan.route.worst, lifts: [...new Set(plan.route.edges.map(edge => edge.facility).filter(Boolean))],
       steps: plan.route.edges.map(edge => ({ to: name(edge.to), seconds: edge.seconds, lift: edge.facility || null })) } : null,
     alternatives: plan.frontier.map(row => ({ seconds: row.seconds, worstSeconds: row.worst, lifts: row.lifts })),
     fallbacks: plan.options.map((option, index) => ({ index, kind: option.kind, place: name(option.kind === 'exit' ? option.to : option.from), seconds: option.seconds })),
-    refused, context: context.lifts });
+    refused, context: context.lifts, connectedContext: context });
 });
 
 await server.connect(new StdioServerTransport());

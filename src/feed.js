@@ -109,7 +109,7 @@ export function parseFeed(bytes, source = '') {
     const [seconds, timingBasis, meters] = timing(row, mode);
     const edge = {
       id: row.pathway_id, from: from.stop_id, to: to.stop_id, mode, facility, seconds, timingBasis, meters,
-      text: row.pathway_name || '', sign: row.signposted_as || '', slope: Math.abs(Number(row.max_slope)) || 0
+      text: row.pathway_name || '', sign: row.signposted_as || '', slope: row.max_slope !== '' && row.max_slope != null && Number.isFinite(Number(row.max_slope)) ? Math.abs(Number(row.max_slope)) : null
     };
     station.edges.push(edge);
     if (row.is_bidirectional === '1') station.edges.push({ ...edge, id: `${edge.id}:reverse`, from: edge.to, to: edge.from, sign: row.reversed_signposted_as || '', text: '' });

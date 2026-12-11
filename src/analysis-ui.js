@@ -74,8 +74,8 @@ export function frontierChart(rows, selected, label) {
     ${maxX ? `<span class="chart-tick chart-x last-tick">+${duration(maxX)}</span>` : ''}
     <figcaption class="chart-tick chart-caption">Added normal travel time</figcaption>
     ${positions.map(({ x, y }, index) => `<button type="button" class="frontier-point" data-risk="${index}" aria-pressed="${selected === index}"
-      aria-label="${index + 1}. ${html(label(rows[index]))}, +${duration(rows[index].extra)}, worst case ${duration(rows[index].worst)}"
-      style="--plot-x:${100 * x / 520}%;--plot-y:${100 * y / 264}%"><span>${index + 1}</span></button>`).join('')}
+      aria-label="${html(label(rows[index]))}, +${duration(rows[index].extra)}, worst case ${duration(rows[index].worst)}"
+      style="--plot-x:${100 * x / 520}%;--plot-y:${100 * y / 264}%"><small>${html(label(rows[index]))}</small></button>`).join('')}
   </figure>`;
 }
 

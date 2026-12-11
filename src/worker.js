@@ -8,7 +8,7 @@ import { bostonTime } from './timetable.js';
 import { journeyPlan, networkAt, networkReach } from './network-journey.js';
 import { repairPlan } from './network-repair.js';
 import { decide } from './agent-decisions.js';
-import { applyAction, finishState, planFrom, startJourney } from './live-journey.js';
+import { annotateJourneyEvents, applyAction, finishState, planFrom, startJourney } from './live-journey.js';
 import { contextGraph, writeJourney } from './journey-context.js';
 import { resilientJourney } from './network-resilience.js';
 import { planTimetable } from './timetable.js';
@@ -74,6 +74,8 @@ async function open(data, alerts = null, timetableUrl = '') {
   networkSource = timetableUrl;
   networkReady = null;
   networkLoaded = false;
+  networkCache = null;
+  openNetwork = null;
   loadedStatus = null;
   seeded = new Set();
   return { source: data.source, archive: alerts?.source, stations: stationList(query) };
@@ -114,13 +116,26 @@ async function prepareNetwork() {
         seedStation(id);
         await yieldNetwork();
       }
-      for (const [statement, params] of timetableBatches(data)) {
-        query(statement, params);
-        await yieldNetwork();
+      try {
+        for (const [statement, params] of timetableBatches(data)) {
+          query(statement, params);
+          await yieldNetwork();
+        }
+      } catch (error) {
+        if (owner === db) {
+          try {
+            for (const label of ['DepartureTable', 'ServicePattern', 'ServiceCalendar', 'TimetableSource']) query(`MATCH (n:${label}) DETACH DELETE n`);
+          } catch (cleanup) {
+            // Do not retry a partial import when cleanup cannot be guaranteed.
+            error.importCleanupFailed = true;
+            throw new Error(`Timetable import failed and could not be reset; reload the app: ${cleanup.message}`, { cause: error });
+          }
+        }
+        throw error;
       }
       networkLoaded = true;
     })().catch(error => {
-      if (owner === db) networkReady = null;
+      if (owner === db && !error.cause?.importCleanupFailed) networkReady = null;
       throw error;
     });
   }
@@ -140,15 +155,17 @@ function networkNow(run, at, notices) {
   const closed = closedLifts(notices);
   const { date, seconds } = bostonTime(at);
   const key = `${date}|${closed.join(',')}`;
-  if (networkCache?.key !== key) networkCache = { key, network: networkAt(run, at, closed).network, closed, date };
-  return { ...networkCache, seconds };
+  if (networkCache?.key !== key) { const projected = networkAt(run, at, closed); networkCache = { key, network: projected.network, coverage: projected.coverage, closed, date }; }
+  const mapped = new Set(snapshot.stations.flatMap(station => station.lifts.map(lift => lift.id)));
+  const unmapped = [...new Set(notices.filter(notice => !mapped.has(notice.lift)).map(notice => notice.lift))];
+  return { ...networkCache, seconds, unmapped };
 }
 
 // Every lift open, for the service day: the repair order filters the closures on it.
 let openNetwork = null;
 function openNow(run, at) {
   const { date } = bostonTime(at);
-  if (openNetwork?.date !== date) openNetwork = { date, network: networkAt(run, at, []).network };
+  if (openNetwork?.date !== date) openNetwork = { date, network: networkAt(run, at, [], .9, false).network };
   return openNetwork.network;
 }
 
@@ -243,10 +260,11 @@ const tasks = {
     signal.throwIfAborted();
     seedStation(station);
     const trace = traced();
-    const { network, seconds, closed, date } = networkNow(trace.run, at, notices);
+    const { network, seconds, closed, date, coverage, unmapped } = networkNow(trace.run, at, notices);
     const exits = new Set(getStation(trace.run, station).points.filter(point => point.accessible && point.kind === 'Entrance').map(point => point.id));
+    if (!exits.size) return { status: 'DATA_INCOMPLETE', journey: null, closed, unmapped, date, coverage, queries: trace.log() };
     const journey = journeyPlan(network, from, exits, seconds);
-    return { journey, closed, date, queries: trace.log() };
+    return { status: journey ? 'REACHABLE' : 'UNREACHABLE', journey, closed, unmapped, date, coverage, queries: trace.log() };
   },
   async networkReach({ from, at, notices = [] }, signal) {
     await prepareNetwork();
@@ -287,14 +305,7 @@ const tasks = {
     const plan = planFrom(graph, next);
     // Each change of knowledge records what the remaining journey was just
     // before it, from the same place, and what it is now.
-    for (const item of next.events.slice(state ? state.events.length : 0)) {
-      if (!['fail', 'reopen', 'retarget', 'choose'].includes(item.kind)) continue;
-      const known = { ...next, closed: state?.closed || [], to: item.kind === 'retarget' ? state.to : next.to,
-        choice: item.kind === 'choose' ? state.choice : next.choice };
-      const before = planFrom(read(known), known);
-      Object.assign(item, { remainingBefore: before.route?.seconds ?? null, worstBefore: before.route?.worst ?? null,
-        remainingAfter: plan.route?.seconds ?? null, worstAfter: plan.route?.worst ?? null });
-    }
+    annotateJourneyEvents(read, state, next, plan);
     trace.run.step('Journey written to the graph');
     writeJourney(trace.run, next, plan);
     trace.run.step('Context graph read back');

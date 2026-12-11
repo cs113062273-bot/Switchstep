@@ -14,7 +14,7 @@ export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, 
   step('Recorded notice');
   const scenario = entry ? archivedScenario(query, id, entry) : null;
   const closures = [...new Set([...closed, ...(scenario?.closed || [])])];
-  step(closures.length ? 'Planned route under the recorded closures' : 'Planned route');
+  step(closures.length ? 'Planned route with selected closures' : 'Planned route');
   const station = getStation(query, id, closures, pace);
   const unknown = closures.filter(id => !station.lifts.some(lift => lift.id === id));
   if (unknown.length) throw new Error(`Unknown lifts in this station: ${unknown.join(', ')}`);
@@ -32,7 +32,7 @@ export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, 
   const exactWalk = options.some(option => option.kind === 'station');
   let timetable = null;
   let railStatus = exactWalk ? 'walk_available' : at == null ? 'no_compatible_service_time' : 'pending';
-  if (!exactWalk && at != null && rail) {
+  if (!exactWalk && at != null && rail) try {
     step('Scheduled rail turnback');
     timetable = archiveDetour(query, affected, current, to, at, effective, pace, scenario.selected);
     const alternatives = [timetable.plan, timetable.agency?.witness];
@@ -60,9 +60,12 @@ export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, 
         railStatus = 'available';
       }
     }
+  } catch (error) {
+    if (error.code !== 'SCHEDULE_UNAVAILABLE') throw error;
+    railStatus = 'schedule_unavailable';
   }
   let recheck = null;
-  if (!exactWalk && at != null && rail) {
+  if (!exactWalk && at != null && rail && railStatus !== 'schedule_unavailable') try {
     // Lifts in the archive follow their recorded windows. Other simulated
     // closures and a lift found closed on arrival have no recorded end, so
     // they stay closed for the whole replay.
@@ -76,6 +79,9 @@ export function recoveryAnalysis(query, { id, from, to, closed = [], pace = .9, 
       options.push({ kind: 'wait', route: recheck, from: current, to: recheck.end,
         walkingSeconds, ridingSeconds: rideSeconds, waitingSeconds: recheck.seconds - walkingSeconds - rideSeconds });
     }
+  } catch (error) {
+    if (error.code !== 'SCHEDULE_UNAVAILABLE') throw error;
+    railStatus = 'schedule_unavailable';
   }
   options.sort((a, b) => Number(!!a.conditional) - Number(!!b.conditional) || a.route.seconds - b.route.seconds);
   for (const option of options) {
@@ -171,25 +177,32 @@ export function liveImpact(query, stationIds, notices, pace = .9) {
     }
     const lifts = closures.map(lift => {
       const row = after.lifts.find(item => item.id === lift);
-      const alert = matched.find(notice => notice.lift === lift);
+      const alerts = matched.filter(notice => notice.lift === lift);
+      const alert = [...alerts].sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+      const alertStops = new Set(alerts.flatMap(notice => notice.stops || []));
       const reopened = row?.connectivity;
       // Platforms that get a step-free way in or out back when this lift alone reopens.
-      const frees = reopened ? stranded.filter(({ platform }) => {
+      const directionsRestored = reopened ? stranded.map(({ platform, noEntry, noExit }) => {
         const index = after.connectivity.platforms.indexOf(platform);
-        return reopened.toPlatform.some(cells => cells[index] === '1') || reopened.toExit[index].includes('1');
-      }).map(item => item.platform) : [];
-      const namedPlatforms = alert.stops.filter(stop => names.get(stop)?.kind === 'Platform');
-      const missing = frees.filter(platform => !alert.stops.includes(platform));
+        const entry = index >= 0 && noEntry && reopened.toPlatform.some(cells => cells[index] === '1');
+        const exit = index >= 0 && noExit && reopened.toExit[index].includes('1');
+        return { platform, entry, exit, fullyRestored: (!noEntry || entry) && (!noExit || exit) };
+      }).filter(item => item.entry || item.exit) : [];
+      const frees = directionsRestored.filter(item => item.fullyRestored).map(item => item.platform);
+      const namedPlatforms = [...alertStops].filter(stop => names.get(stop)?.kind === 'Platform');
+      const missing = directionsRestored.map(item => item.platform).filter(platform => !alertStops.has(platform));
       return {
         lift, name: base.lifts.find(item => item.id === lift)?.name || '', alert: alert.id, title: alert.title,
-        start: alert.start, updated: alert.updated, restores: row?.impact.count || 0, frees,
+        start: Math.min(...alerts.map(item => item.start).filter(Number.isFinite), Infinity) === Infinity ? null : Math.min(...alerts.map(item => item.start).filter(Number.isFinite)), updated: alert.updated, restores: row?.impact.count || 0, frees,
+        directionsRestored, alerts: alerts.map(item => ({ id: item.id, title: item.title, start: item.start, updated: item.updated, stops: item.stops })),
         // A stranded platform the alert's stop list leaves out: riders who filter alerts by stop are not told.
         missing: missing.map(id => ({ id, name: names.get(id)?.name })),
-        namedInstead: missing.length ? namedPlatforms.filter(stop => !frees.includes(stop)).map(id => ({ id, name: names.get(id)?.name })) : []
+        namedInstead: missing.length ? namedPlatforms.filter(stop => !directionsRestored.some(item => item.platform === stop)).map(id => ({ id, name: names.get(id)?.name })) : []
       };
     }).sort((a, b) => b.restores - a.restores || a.lift.localeCompare(b.lift));
+    const individuallyRestored = new Set(lifts.flatMap(lift => lift.frees));
     stations.push({ station: id, name: base.name, closed: closures, baseline: before.available, available: after.available,
-      lost: after.loss.count, stranded, lifts });
+      lost: after.loss.count, stranded, lifts, jointlyAffected: stranded.filter(item => !individuallyRestored.has(item.platform)) });
   }
   stations.sort((a, b) => b.stranded.length - a.stranded.length || b.lost - a.lost || a.name.localeCompare(b.name));
   return { stations, unmapped };
@@ -213,9 +226,11 @@ export function checkTrips(query, trips, notices, pace = .9) {
       const exact = options.find(option => option.kind === 'station')?.route;
       const other = options.filter(option => option.kind !== 'station').sort((a, b) => a.route.seconds - b.route.seconds)[0];
       const lifts = [...new Set((usual?.edges || []).map(edge => edge.facility).filter(id => id && known.includes(id)))];
-      const status = !usual ? 'none' : exact ? (exact.seconds > usual.seconds ? 'slower' : 'ok') : other ? 'detour' : 'cut';
+      const mappedStatus = !usual ? 'none' : exact ? (exact.seconds > usual.seconds ? 'slower' : 'ok') : other ? 'detour' : 'cut';
+      const unmappedLifts = closures.filter(id => !known.includes(id));
+      const status = unmappedLifts.length ? 'unknown' : mappedStatus;
       return { ...trip, stationName: base.name, status, usualSeconds: usual?.seconds ?? null, seconds: exact?.seconds ?? null,
-        lifts, closed: known, alternative: !exact && other ? { kind: other.kind, from: other.from, to: other.to, seconds: other.route.seconds } : null };
+        lifts, closed: known, unmappedLifts, mappedStatus, alternative: !exact && other ? { kind: other.kind, from: other.from, to: other.to, seconds: other.route.seconds } : null };
     } catch (error) {
       return { ...trip, status: 'error', error: error.message };
     }

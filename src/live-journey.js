@@ -240,3 +240,16 @@ export function finishState(graph, state) {
   state.arrived = done;
   return state;
 }
+
+// Record both plans at the event's actual landing, using the knowledge just
+// before and just after the action. Shared by browser and MCP journeys.
+export function annotateJourneyEvents(read, previous, next, plan) {
+  for (const item of next.events.slice(previous ? previous.events.length : 0)) {
+    if (!['fail', 'reopen', 'retarget', 'choose'].includes(item.kind)) continue;
+    const known = { ...next, closed: previous?.closed || [], to: item.kind === 'retarget' && previous ? previous.to : next.to,
+      choice: item.kind === 'choose' && previous ? previous.choice : next.choice };
+    const before = planFrom(read(known), known);
+    Object.assign(item, { remainingBefore: before.route?.seconds ?? null, worstBefore: before.route?.worst ?? null,
+      remainingAfter: plan.route?.seconds ?? null, worstAfter: plan.route?.worst ?? null });
+  }
+}

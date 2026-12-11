@@ -12,10 +12,10 @@ export const NETWORK_HORIZON = 3 * 3600;
 /**
  * Network for a moment. `closed` holds lift keys ("station/lift") in effect now.
  */
-export function networkAt(query, at, closed = [], pace = .9) {
+export function networkAt(query, at, closed = [], pace = .9, requireSchedule = true) {
   const { date, previous, seconds } = bostonTime(at);
-  const data = networkData(query, date, previous, null, '', closed, pace);
-  return { network: buildNetwork(data), seconds, date };
+  const data = networkData(query, date, previous, null, '', closed, pace, requireSchedule);
+  return { network: buildNetwork(data), seconds, date, coverage: data.coverage };
 }
 
 // Points keyed by id, with their station, for naming each step.
@@ -65,12 +65,12 @@ export function networkReach(network, from, seconds, { horizon = NETWORK_HORIZON
   for (const [id, point] of network.points) {
     if (point.kind !== 'Entrance' || point.station === origin) continue;
     if (!byStation.has(point.station)) byStation.set(point.station, { name: point.stationName, entrances: new Set() });
-    byStation.get(point.station).entrances.add(id);
+    if (point.accessible) byStation.get(point.station).entrances.add(id);
   }
   const rows = [];
   for (const [station, { name, entrances }] of byStation) {
-    const path = planTimetable(network, from, entrances, seconds, { maxRides, horizon });
-    rows.push({ station, name, reached: !!path, seconds: path ? path.seconds : null,
+    const path = entrances.size ? planTimetable(network, from, entrances, seconds, { maxRides, horizon }) : null;
+    rows.push({ station, name, status: entrances.size ? (path ? 'REACHABLE' : 'UNREACHABLE') : 'DATA_INCOMPLETE', reached: entrances.size ? !!path : null, seconds: path ? path.seconds : null,
       arrival: path ? path.arrival : null, rides: path ? path.rides : null, exit: path ? pointInfo(network, path.end) : null });
   }
   return rows.sort((a, b) => (a.seconds ?? Infinity) - (b.seconds ?? Infinity) || a.name.localeCompare(b.name));

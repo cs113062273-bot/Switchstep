@@ -201,7 +201,7 @@ export function resilientJourney(network, from, targets, seconds, {
     from: pointInfo(network, from), to: pointInfo(network, item.path.end), legs: describeLegs(network, item.path)
   });
   return {
-    method: 'exact', fastest: { ...summary(fastest), avoids: [] }, resilient: summary(resilient), same, feasible, optimum,
+    method: feasible ? 'exact' : 'no_finite_solution', fastest: { ...summary(fastest), avoids: [] }, resilient: summary(resilient), same, feasible, optimum,
     maxExtra, checks, recoveries: memo.size, maxRides,
     singlePoints: [...unavoidable].map(key => {
       const attempt = fastest.attempts.find(item => item.liftKey === key);

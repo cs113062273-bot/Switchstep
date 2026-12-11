@@ -89,7 +89,11 @@ try {
     const finishes = await page.locator('.level-marker[data-finish]').evaluateAll(labels => labels.map(label => label.dataset.finish).sort());
     assert.deepEqual(finishes, ['mezzanine', 'street', 'terminal']);
     assert(await aside.isVisible());
-    assert.match(await page.locator('#summary').innerText(), /9m 38s[\s\S]*16m 44s[\s\S]*7m 06s/);
+    const summary = await page.locator('#summary').innerText();
+    assert.match(summary, /9m 38s\s+saved/);
+    assert.match(summary, /Fastest · normal service\s+6m 47s/);
+    assert.match(summary, /With backup\s+7m 06s/);
+    assert.match(summary, /With detour\s+16m 44s/);
     const replay = page.getByRole('button', { name: 'Replay elevator failure', exact: true });
     const chapterButtons = page.locator('#replay-steps');
     assert.equal(await chapterButtons.locator('button:visible').count(), 4);
@@ -101,10 +105,17 @@ try {
     const tools = await page.locator('#scene-toolbar').boundingBox();
     assert(header.height <= 65 && canvasTop - header.y - header.height < 18);
     assert(tools.y + tools.height <= stage.y + 1);
-    assert(stage.width >= workspace.width * .80 && stage.width <= workspace.width * .82);
+    assert(stage.width >= workspace.width * .65, 'The station model gets most of the desktop workspace');
+    assert((await aside.boundingBox()).x > stage.x + stage.width, 'Journey controls sit beside the station model');
     assert.equal(await nav.getByRole('button').count(), 5);
     assert.equal(await page.locator('[data-case]:visible').count(), 0);
     await shot('01-station');
+    await go('Evidence');
+    const closureEvidence = page.getByRole('region', { name: 'How the graph informs this decision' });
+    assert.match(await closureEvidence.innerText(), /#754[\s\S]*2 directed pathways[\s\S]*16m 44s/);
+    await closureEvidence.getByText('Cypher that applied the closure').click();
+    assert.match(await closureEvidence.innerText(), /\[\]\s+→\s+\["754"\]/);
+    await go('Station');
     await examples.click();
     assert.equal(await page.locator('#examples-dialog [data-case]:visible').count(), cases.length);
     assert.match(await page.locator('#examples-dialog').innerText(), /Simulated disruptions[\s\S]*Recorded MBTA incidents[\s\S]*South Station · Nov 28 · #926/);
@@ -228,7 +239,9 @@ try {
     // laid out from GTFS levels and pathway lengths and says so.
     await page.locator('#scene-stage[data-layout="topology"]').waitFor();
     assert(await canvas.isVisible());
-    assert.match(await page.locator('#legend .legend-footer').innerText(), /GTFS maps no positions here/);
+    await page.locator('.model-info summary').click();
+    assert.match(await page.locator('.model-info[open] .model-note').innerText(), /GTFS maps no positions here/);
+    await page.locator('.model-info summary').click();
     assert(await page.locator('.shaft-marker', { hasText: '#915' }).first().isVisible());
     assert.equal(await page.locator('#scene-stage').getAttribute('data-scenery'), 'schematic');
     await shot('08-aquarium-route');
@@ -465,6 +478,25 @@ try {
     }
     await page.close();
   }
+  // Walk the simulated failure and verify the current graph comes from the rider's actions.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(60_000);
+    watch(page);
+    await page.goto(base);
+    await page.locator('#workspace[aria-busy="false"]').waitFor();
+    await page.getByRole('tab', { name: 'Walk it live' }).click();
+    await page.getByRole('button', { name: 'Walk to the end' }).click();
+    const replan = page.locator('.live-replan');
+    assert.match(await replan.innerText(), /#754 is out[\s\S]*1m 58s\s*→\s*11m 55s/);
+    await replan.getByRole('button', { name: 'View current journey context' }).click();
+    const context = page.locator('#context-strip');
+    assert.equal(await context.getByRole('button', { name: 'Current journey', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.match(await context.locator('.context-head').innerText(), /Read back from Relate · [1-9]\d* Cypher calls/);
+    await context.locator('[data-context-node="lift:754"]').waitFor();
+    await page.screenshot({ path: fileURLToPath(new URL('audit-current-journey.png', screenshots)) });
+    await page.close();
+  }
   // Elevators out now: the MBTA API is answered with the recorded fixture so the
   // figures are fixed, then refused so the deployed snapshot takes over.
   {
@@ -484,12 +516,12 @@ try {
     await body.locator('.live-stations').waitFor();
     assert.match(await body.locator('.today-source').innerText(), /Live from the MBTA API/);
     const flag = await body.locator('.live-flag').first().innerText();
-    assert.match(flag, /lists Braintree[\s\S]*leaves out[\s\S]*Ashmont[\s\S]*#831/);
+    assert.match(flag, /#831[\s\S]*do not name[\s\S]*Ashmont[\s\S]*reopening this lift would restore/);
     assert.match(await body.innerText(), /outside the mapped pathways|Salem/);
     assert.match(await body.innerText(), /Repair order, across the network[\s\S]*Stranded now|No platform is stranded/);
     await body.locator('#copy-bulletin').click();
     await body.getByRole('button', { name: 'Bulletin copied' }).waitFor();
-    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Step-free status, MBTA[\s\S]*No step-free way in or out\r?\n- JFK\/UMass: [\s\S]*leaves out [\s\S]*Outside the mapped pathways: Salem/);
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Step-free status, MBTA[\s\S]*No step-free way in or out\r?\n- JFK\/UMass: [\s\S]*active alerts collectively omit[\s\S]*Outside the mapped pathways: Salem/);
     await body.locator('[data-live-open="place-jfk"]').click();
     await page.locator('#workspace[aria-busy="false"]').waitFor();
     assert.equal(await page.locator('#station-title').innerText(), 'JFK/UMass');
@@ -548,13 +580,9 @@ try {
     await page.locator('#open-network').click();
     const network = page.locator('#network-body');
     await page.locator('#network-dialog[open]').waitFor();
-    await network.locator('#net-from').selectOption({ label: 'South Station' });
-    await page.waitForFunction(() => !document.querySelector('#net-entrance')?.disabled);
-    await network.locator('#net-entrance').selectOption({ index: 1 });
-    await network.locator('#net-to').selectOption({ label: 'Harvard' });
-    await network.getByRole('button', { name: 'Find a step-free journey' }).click();
-    await network.locator('#network-result .network-card').first().waitFor();
-    assert.match(await network.locator('#network-result').innerText(), /Step-free from South Station[\s\S]*reachable in three hours/);
+    await network.getByRole('button', { name: /Park Street .* Airport/ }).click();
+    await network.locator('#network-result [data-status="found"]').waitFor();
+    assert.match(await network.locator('#network-result').innerText(), /Earliest journey · Park Street → Airport[\s\S]*Step-free from Park Street[\s\S]*reachable in three hours/);
     await page.screenshot({ path: fileURLToPath(new URL('21-network-dialog.png', screenshots)) });
     await page.keyboard.press('Escape');
     // Today: riders' reports from the stubbed issue, and the pre-filled submit link.
@@ -598,7 +626,7 @@ try {
     await page.close();
   }
   assert.deepEqual(failures, []);
-  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, independent settings and rapid selection, the live elevator view with its snapshot fallback, recorded agent runs re-run in the browser, the across-the-network journey and reach, the rider report form with its pre-filled GitHub link, and the Greater Sydney region loaded from Tools.');
+  console.log('Verified three desktop viewports, all case/view combinations, Aquarium search, native page scroll, on-demand 3D, camera and replay continuity, rail trace, directed connectivity, the current journey graph after a simulated failure, the live elevator view with snapshot fallback, recorded agent runs replayed in the browser, the across-the-network journey and reach, the rider report form and the Greater Sydney region.');
 } finally {
   await browser.close();
 }

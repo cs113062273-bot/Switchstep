@@ -3,7 +3,7 @@ export const timeText = seconds => seconds == null ? 'No path' :
 
 import { backupRoute, sharedRoute } from './routing.js';
 
-const palette = { fast: '#ffbb78', plan: '#78ebc3', recovery: '#ffbb78', blocked: '#ff9088' };
+const palette = { fast: '#a64b00', plan: '#007c59', recovery: '#bd5400', blocked: '#bc3029' };
 
 function routePoints(route, start, pointMap, offset = 0) {
   const points = [{ t: offset, p: pointMap.get(start) }];
@@ -60,22 +60,22 @@ export function drawProfile(canvas, result, station, origin, failure) {
   ctx.textBaseline = 'middle';
   for (let i = 0; i <= horizon; i += ticks) {
     const position = x(i);
-    ctx.strokeStyle = '#2b4755';
+    ctx.strokeStyle = '#c2d1d3';
     ctx.beginPath();
     ctx.moveTo(position, 10);
     ctx.lineTo(position, height - 25);
     ctx.stroke();
-    ctx.fillStyle = '#bdcfd5';
+    ctx.fillStyle = '#34535b';
     ctx.textAlign = 'center';
     ctx.fillText(i >= 60 ? (i % 60 ? timeText(i) : `${i / 60}m`) : `${i}s`, position, height - 12);
   }
   for (const floor of levels) {
-    ctx.strokeStyle = '#476271';
+    ctx.strokeStyle = '#a7bbbf';
     ctx.beginPath();
     ctx.moveTo(left - 7, y(floor));
     ctx.lineTo(right, y(floor));
     ctx.stroke();
-    ctx.fillStyle = '#bdcfd5';
+    ctx.fillStyle = '#34535b';
     ctx.textAlign = 'left';
     ctx.fillText(levelTag(floor), 10, y(floor));
   }
@@ -135,10 +135,13 @@ export function drawProfile(canvas, result, station, origin, failure) {
     ctx.strokeStyle = palette.recovery;
     ctx.fillStyle = '#fff5e7';
     ctx.lineWidth = 2;
-    const origin = series.find(line => line.id === 'fast').points.find(item => item.t === failure.prefix);
-    ctx.arc(x(failure.prefix), y(origin.floor, backup ? -5 : 0), 5.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const origin = series.find(line => line.id === 'fast')?.points.find(item => item.t === failure.prefix);
+    if (origin) {
+      ctx.arc(x(failure.prefix), y(origin.floor, backup ? -5 : 0), 5.3, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#963328'; ctx.textAlign = 'left';
+      ctx.fillText(`Failure · ${timeText(failure.prefix)}`, Math.min(x(failure.prefix) + 8, right - 110), Math.max(top + 8, y(origin.floor) - 14));
+    }
   }
   return pins;
 }

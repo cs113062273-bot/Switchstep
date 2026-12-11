@@ -42,9 +42,13 @@ try {
   const planned = await call('plan_step_free_transfer', fromBus);
   const failure = planned.fastest.attempts.find(row => row.facility === '754');
   const recovered = await call('recover_step_free_journey', { ...fromBus, failure: failure.edge });
+  assert.equal(planned.fastest.seconds, 407);
   assert.deepEqual(recovered.closed, ['754']);
+  assert.equal(recovered.blockedLegs.length, 2);
+  assert(recovered.blockedLegs.every(leg => leg.facility === '754'));
   assert.equal(recovered.from, failure.before);
   assert.equal(recovered.options[0].totalSeconds, 1004);
+  assert(!recovered.options[0].requiredLifts.includes('754'));
   assert.equal(recovered.frontier.find(row => row.extra === 19).worst, 426);
   console.log('South Station: fastest-route failure resolved from the discovered landing, with a reproducible time/risk comparison.');
 
@@ -78,14 +82,26 @@ try {
   assert.equal(network.toStation, 'place-harsq');
   if (network.status === 'found') {
     assert(network.rides >= 1 && network.legs.some(leg => leg.type === 'ride'));
-    assert.equal(network.legs.reduce((sum, leg) => sum + (leg.type === 'walk' ? leg.seconds : 0), 0) > 0, true);
-    assert.match(network.answer, /^Step-free, /);
-  } else assert.match(network.answer, /^No step-free journey/);
+    assert(network.legs.some(leg => leg.type === 'walk' && leg.seconds > 0));
+    assert.match(network.answer, /^Mapped step-free route, /);
+  } else if (network.status === 'SCHEDULE_UNAVAILABLE') {
+    assert.match(network.answer, /timetable|schedule/i);
+  } else {
+    assert.equal(network.status, 'none');
+    assert.deepEqual(network.legs, []);
+    assert.equal(network.seconds, null);
+    assert.match(network.answer, /^No mapped step-free journey/);
+  }
   const reach = await call('network_reach', { from_station: 'Downtown Crossing', from_entrance: 'Washington St' });
-  const names = reach.reachable.map(row => row.station);
-  assert.equal(new Set(names).size, names.length);
-  assert(!names.includes('place-dwnxg'));
-  assert(reach.reachable.every(row => row.reached ? row.minutes >= 0 : row.minutes === null));
+  if (network.status === 'SCHEDULE_UNAVAILABLE') {
+    assert.equal(reach.status, 'SCHEDULE_UNAVAILABLE');
+  } else {
+    assert.equal(reach.status, 'ok');
+    const names = reach.reachable.map(row => row.station);
+    assert.equal(new Set(names).size, names.length);
+    assert(!names.includes('place-dwnxg'));
+    assert(reach.reachable.every(row => row.reached ? row.minutes >= 0 : row.minutes === null));
+  }
   console.log(`Across the network: Downtown Crossing to Harvard is ${network.status} (${network.answer}); ${reach.answer}`);
   console.log(`Elevators out now: ${now.elevatorsOut} closures, ${now.stations.length} mapped stations; a trip given a made-up station ID is read as Broadway and checked (${usual.status}); a prefix of Ashmont's ID with Assembly's doorway, platform and lifts is read as Assembly; @exit names the exit it chose (${exit.exit.name}).`);
 } finally {

@@ -106,7 +106,7 @@ button.relation-node[aria-pressed="true"] { border-color: #057159; background: v
 .frontier-point {
   position: absolute; left: var(--plot-x); top: var(--plot-y); transform: translate(-50%, -50%);
   display: grid; place-items: center; padding: 0; width: 26px; height: 26px; border-radius: 50%;
-  color: #fff; border: 2px solid #fff; background: var(--amber); box-shadow: 0 0 0 1px var(--amber); font-size: 12px; font-weight: 850;
+  border: 2px solid #fff; background: var(--amber); box-shadow: 0 0 0 1px var(--amber);
 }
 .frontier-point[aria-pressed="true"] { background: var(--mint); border-color: #fff; z-index: 1; box-shadow: 0 0 0 1px var(--mint), 0 0 0 5px #0a846033 }
 .frontier-point:hover, .frontier-point:focus-visible { z-index: 2 }

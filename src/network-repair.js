@@ -37,7 +37,7 @@ function adjacency(network) {
   }
   const entrances = new Map();
   for (const [id, point] of network.points) {
-    if (point.kind !== 'Entrance') continue;
+    if (point.kind !== 'Entrance' || !point.accessible) continue;
     if (!entrances.has(point.station)) entrances.set(point.station, []);
     entrances.get(point.station).push(id);
   }
@@ -63,12 +63,12 @@ function search(steps, starts, closed) {
 /** Ids of platforms with a step-free way in and out, with `closed` lift keys shut. */
 export function servedPlatformIds(network, closed) {
   const { map, reverse } = adjacency(network);
-  const starts = [...network.points].filter(([, point]) => point.kind === 'Entrance').map(([id]) => id);
+  const starts = [...network.points].filter(([, point]) => point.kind === 'Entrance' && point.accessible).map(([id]) => id);
   const inbound = search(map, starts, closed);
   const outbound = search(reverse, starts, closed);
   const served = new Set();
   for (const [id, point] of network.points) {
-    if (point.kind === 'Platform' && inbound.has(id) && outbound.has(id)) served.add(id);
+    if (point.kind === 'Platform' && point.accessible && inbound.has(id) && outbound.has(id)) served.add(id);
   }
   return served;
 }
@@ -83,6 +83,11 @@ function combinations(items, size) {
   if (items.length < size) return [];
   const [first, ...rest] = items;
   return [...combinations(rest, size - 1).map(tail => [first, ...tail]), ...combinations(rest, size)];
+}
+
+function* limitedCombinations(items, size, start = 0, chosen = []) {
+  if (!size) { yield chosen; return; }
+  for (let i = start; i <= items.length - size; i++) yield* limitedCombinations(items, size - 1, i + 1, [...chosen, items[i]]);
 }
 
 /**
@@ -101,7 +106,7 @@ export function repairPlan(network, closed, { budget = 3, exactLimit = 5000 } = 
     return { lift: key, served, restored: served - current };
   }).sort((a, b) => b.restored - a.restored || a.lift.localeCompare(b.lift));
   const size = Math.min(budget, keys.length);
-  const count = binomial(keys.length, size);
+  const count = Array.from({ length: size + 1 }, (_, k) => binomial(keys.length, k)).reduce((a, b) => a + b, 0);
   // The smallest set of lifts that reaches the best score for this budget, so
   // a plan never asks for more reopenings than it needs.
   const exact = count <= exactLimit;
@@ -131,10 +136,25 @@ export function repairPlan(network, closed, { budget = 3, exactLimit = 5000 } = 
         const value = servedPlatforms(network, new Set(remaining.filter(other => other !== key)));
         if (!pick || value > pick.served) pick = { key, served: value };
       }
-      if (pick.served <= served) break;
-      reopen.push(pick.key);
-      served = pick.served;
-      remaining = remaining.filter(key => key !== pick.key);
+      if (pick.served <= served) {
+        // Complementary lifts may have zero individual gain. Explore bounded
+        // bundles before stopping; the result remains explicitly approximate.
+        let bundle = null, examined = 0;
+        for (let n = 2; n <= Math.min(size - reopen.length, remaining.length) && examined < exactLimit; n++) {
+          for (const set of limitedCombinations(remaining, n)) {
+            const value = servedPlatforms(network, new Set(remaining.filter(key => !set.includes(key))));
+            examined++;
+            if (value > served && (!bundle || value > bundle.served)) bundle = { set, served: value };
+            if (examined >= exactLimit) break;
+          }
+        }
+        if (!bundle) break;
+        reopen.push(...bundle.set); served = bundle.served;
+        remaining = remaining.filter(key => !bundle.set.includes(key));
+      } else {
+        reopen.push(pick.key); served = pick.served;
+        remaining = remaining.filter(key => key !== pick.key);
+      }
     }
   }
   const plan = {

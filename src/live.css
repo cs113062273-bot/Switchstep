@@ -104,6 +104,9 @@
 .context-node.place.cut rect { fill: #fbeceb; stroke: var(--fault); stroke-width: 1.8 }
 .context-node.place.partial rect { fill: #fff6e6; stroke: #e39a12; stroke-width: 1.6 }
 .context-node.place.slower rect { fill: #fffbe5; stroke: #c9a400; stroke-width: 1.4 }
+.context-node.place.what-if-impact rect { stroke-dasharray: 4 3 }
+.context-link.combined_cut, .context-link.repair_cut { stroke: #c43b32 }
+.context-link.combined_narrow, .context-link.repair_narrow, .context-link.combined_slow, .context-link.repair_slow { stroke: #c9a400 }
 .context-node.lift.resolved rect, .context-node.event.resolved rect { fill: #f1f4f2; stroke: #8fb3a3 }
 .context-node.event-reopen rect { fill: #eef7f2; stroke: var(--mint) }
 .context-node.event-retarget rect, .context-node.event-choose rect { fill: #eef3fb; stroke: #7d9bd1 }
@@ -223,7 +226,7 @@
 .workspace.live-mode > .sidebar { grid-column: 2; grid-row: 1 / span 2 }
 .workspace[data-view="compare"] > .sidebar { display: block; padding: 0; overflow: hidden; border: 1px solid #d5e0de; border-radius: 9px }
 .journey-mode-tabs { display: flex; align-items: stretch; padding: 0 12px; background: #f2f6f5; border-bottom: 1px solid #d6e2df }
-.journey-mode-tabs button { position: relative; flex: 1; min-width: 0; padding: 15px 12px 13px; border: 1px solid transparent; border-bottom: 0; background: transparent; color: #627575; font-size: 13px; font-weight: 750 }
+.journey-mode-tabs button { position: relative; flex: 1; min-width: 0; padding: 15px 12px 13px; border: 1px solid transparent; border-bottom: 0; background: transparent; color: #4d6564; font-size: 13px; font-weight: 750 }
 .journey-mode-tabs button[aria-selected="true"] { margin-bottom: -1px; border-color: #d6e2df; border-radius: 7px 7px 0 0; background: #fff; color: #075f4b }
 .journey-mode-tabs button:focus-visible { z-index: 1; outline: 2px solid #136b9a; outline-offset: -3px }
 .simulation-panel { display: grid; gap: 14px; padding: 20px }
@@ -272,7 +275,22 @@
 .context-views { display: flex; gap: 8px; margin: 16px 0 }
 .context-views button { border: 1px solid #b8ceca; border-radius: 6px; padding: 8px 14px; background: #fff; color: #31554d; cursor: pointer; font: inherit; font-weight: 600 }
 .context-views button[aria-pressed="true"] { background: #e5f4ed; border-color: #00875f; color: #006b4f }
+.context-key { color: #425c62; font-size: 12px; margin: 12px 0 6px }
+.context-expand { margin: 4px 0 }
+.context-query { margin: 8px 0; color: #34535b; font-size: 12px }
+.context-query summary { cursor: pointer; font-weight: 700; color: #007455 }
+.context-query pre { max-width: 100%; overflow-x: auto; padding: 10px; background: #f1f6f4 }
 .comparison.comparison-three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.agent-comparison { margin: 12px 0 18px; padding: 12px 14px; background: #eef7f2; border-left: 3px solid #00875f; color: #25443c }
+.agent-comparison > div { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 8px 0 }
+.agent-comparison b { color: #007c5b; margin-left: 5px }
+.agent-comparison small { color: #4d6560 }
+.agent-error-explanation { padding: 10px 12px; background: #fff5ed; border-left: 3px solid #bc5c15 }
+.network-insight { background: #e8f5ee; border-left: 3px solid #00875f; padding: 10px 12px; color: #225048 }
+.network-insight strong { color: #007b59; font-size: 16px }
+.impact-delay { padding: 10px 14px; background: #fff8e9; border-left: 3px solid #c48500; color: #59491c }
+.summary h2.historical-wait strong { color: #855623 }
+.frontier-point small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 3px 5px; background: #fff; color: #31504c; font-size: 11px; font-weight: 700 }
 @keyframes context-loop-lift { 0%, 14% { opacity: 0 } 23%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
 @keyframes context-loop-preview { 0%, 26% { opacity: 0 } 35%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
 @keyframes context-loop-impact { 0%, 39% { opacity: 0 } 48%, 86% { opacity: var(--graph-opacity, 1) } 98%, 100% { opacity: 0 } }
@@ -281,11 +299,16 @@
 .context-loop .context-node, .context-loop .context-link { animation: context-loop-path 9s linear infinite; animation-delay: var(--context-loop-offset, 0s) }
 .context-loop .context-node.dim { --graph-opacity: .25 }
 .context-loop .context-link.dim { --graph-opacity: .12 }
+.context-node.subdued { opacity: .65 }
+.context-link.subdued { opacity: .38 }
+.context-loop .context-node.subdued { --graph-opacity: .65 }
+.context-loop .context-link.subdued { --graph-opacity: .38 }
 .context-loop .context-node.lift, .context-loop .context-node.event { animation-name: context-loop-lift }
 .context-loop .context-node.lift.what-if, .context-loop .context-node.lift.failed { animation-name: context-loop-preview }
 .context-loop .context-node.place.cut, .context-loop .context-node.place.partial, .context-loop .context-node.place.slower,
 .context-loop .context-link.would_cut, .context-loop .context-link.would_narrow, .context-loop .context-link.would_slow,
 .context-loop .context-link.cut, .context-loop .context-link.narrow, .context-loop .context-link.slow { animation-name: context-loop-impact }
+.context-loop .context-link.combined_cut, .context-loop .context-link.combined_narrow, .context-loop .context-link.combined_slow, .context-loop .context-link.repair_cut, .context-loop .context-link.repair_narrow, .context-loop .context-link.repair_slow { animation-name: context-loop-impact }
 .context-loop .context-node.service, .context-loop .context-link.served_by { animation-name: context-loop-service }
 .context-loop .context-link.plans, .context-loop .context-link.walked, .context-loop .context-link.joins {
   stroke-dasharray: 1; animation-name: context-loop-path, context-loop-draw;
@@ -309,6 +332,16 @@
 #compare-view > .scene-footer { position: absolute; inset: auto 0 0; z-index: 3; border: 0; background: transparent; pointer-events: none }
 #compare-view > .scene-footer .legend { color: #1c3539; text-shadow: 0 1px 3px #fff, 0 0 7px #fff }
 #compare-view > .scene-footer .context-toggle { pointer-events: auto }
+.model-info { position: relative; margin-left: auto; pointer-events: auto; text-shadow: none }
+.model-info summary { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid #78979a; border-radius: 50%; background: #f7fbfa; color: #315f5c; font-size: 13px; font-weight: 800; cursor: pointer; list-style: none }
+.model-info summary::-webkit-details-marker { display: none }
+.model-info summary:focus-visible { outline: 2px solid #007c5b; outline-offset: 2px }
+.model-info-popover { position: absolute; right: 0; bottom: calc(100% + 8px); width: 260px; padding: 12px 14px; border: 1px solid #c4d6d2; border-radius: 8px; background: #fff; box-shadow: 0 4px 16px #183e3929; color: #233c3d; font-size: 12px; font-weight: 500 }
+.model-info-popover p { margin: 5px 0 0; line-height: 1.5 }
+.evidence-cause { margin-bottom: 20px; padding: 14px 16px; border-left: 3px solid #00875f; background: #eff7f3 }
+.evidence-cause h3 { margin: 0 0 8px }
+.evidence-cause p { line-height: 1.5 }
+.evidence-cause pre { overflow-x: auto; padding: 12px; background: #fff; color: #243a3b; font-size: 12px }
 
 /* Only the selected mode scrolls; the mode switch remains in place. */
 .workspace[data-view="compare"] > .sidebar { display: flex; flex-direction: column; overflow: hidden }

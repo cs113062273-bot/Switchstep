@@ -58,6 +58,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   let entrances = [];
   let token = 0;
   let exampleMode = false;
+  let comparison = null;
 
   function options(rows, selected, placeholder) {
     return `${placeholder ? `<option value="">${html(placeholder)}</option>` : ''}${rows.map(row =>
@@ -110,9 +111,10 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   function journeyHtml(result, from, toStation) {
     const { journey, closed, date } = result;
     const closedNote = closed.length ? `${closed.length} ${closed.length === 1 ? 'lift closure' : 'lift closures'} applied` : 'No elevator closures applied';
+    if (result.status === 'DATA_INCOMPLETE') return `<section class="network-card" data-status="unknown"><h3>Destination access is not confirmed</h3><p>No entrance at ${html(nameOf(toStation))} is marked accessible in the mapped data. This does not establish that the station is inaccessible.</p></section>`;
     if (!journey) {
       return `<section class="network-card" data-status="none">
-        <h3>No step-free journey to ${html(nameOf(toStation))}</h3>
+        <h3>No mapped step-free journey to ${html(nameOf(toStation))}</h3>
         <p>None within three hours and three trains, with ${closed.length} ${closed.length === 1 ? 'lift' : 'lifts'} closed now. The reach list below shows what is still reachable from this entrance.</p>
         <p class="network-meta">${html(closedNote)} · schedule ${html(date)}</p></section>`;
     }
@@ -124,7 +126,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
       : `<li class="network-leg network-walk"><b>Walk</b> ${html(leg.from.name)} → ${html(leg.to.name)}
           <small>${timeText(leg.seconds)}${leg.lift ? ` · lift #${html(leg.lift)}` : ''}${leg.station ? ` · ${html(nameOf(leg.station))}` : ''}</small></li>`).join('');
     return `<section class="network-card" data-status="found">
-      <h3>${html(nameOf(from.station))} → ${html(nameOf(journey.to.station))}</h3>
+      <h3>Earliest journey · ${html(nameOf(from.station))} → ${html(nameOf(journey.to.station))}</h3>
       <p class="network-summary"><strong>${timeText(journey.seconds)}</strong> · leaves ${serviceClock(journey.departure)}, arrives ${serviceClock(journey.arrival)} · ${journey.rides} ${journey.rides === 1 ? 'train' : 'trains'}</p>
       ${turns.length ? `<p class="network-turn" role="note">Includes a turnback on the ${html(turns[0].route)}: MBTA's pathways give no step-free walk between the platforms at ${html(turns[0].station)}, so the route rides out one stop and back.</p>` : ''}
       <ol class="network-legs">${outline(journey.legs)}</ol>
@@ -143,9 +145,10 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
     return `<section class="network-card">
       <h3>Step-free from ${html(nameOf(from.station))} ${html(from.name)}</h3>
       <p class="network-summary"><strong>${reached.length}</strong> of ${rows.length} stations reachable in three hours · ${MINUTES.map(m => `<strong>${within(m)}</strong> within ${m} min`).join(' · ')}</p>
+      ${rows.some(row => row.status === 'DATA_INCOMPLETE') ? `<p class="network-meta">${rows.filter(row => row.status === 'DATA_INCOMPLETE').length} stations lack a confirmed accessible entrance in the mapped data; they are not counted as unreachable.</p>` : ''}
       <ol class="network-reach">${rows.map(row => `<li data-reached="${row.reached}">
         <button type="button" class="text-button" data-to-station="${html(row.station)}"><span>${html(row.name)}</span></button>
-        <small>${row.reached ? `${timeText(row.seconds)} · ${row.rides} ${row.rides === 1 ? 'train' : 'trains'} · arrive ${serviceClock(row.arrival)}` : 'no step-free route'}</small></li>`).join('')}</ol>
+        <small>${row.reached ? `${timeText(row.seconds)} · ${row.rides} ${row.rides === 1 ? 'train' : 'trains'} · arrive ${serviceClock(row.arrival)}` : row.status === 'DATA_INCOMPLETE' ? 'no confirmed accessible entrance in mapped data' : 'no mapped step-free route within search bounds'}</small></li>`).join('')}</ol>
       <p class="network-meta">${closed.length} elevator ${closed.length === 1 ? 'closure' : 'closures'} applied · Choose a station to plan the journey to it</p></section>`;
   }
 
@@ -164,6 +167,11 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   function resilienceHtml({ result }, from) {
     if (!result) return '';
     const { fastest, resilient, same, singlePoints, maxExtra, feasible, checks, recoveries } = result;
+    if (!feasible) return `<section class="network-card network-resilience"><h3>If an elevator fails on the way</h3>
+      <p class="network-turn">No journey within ${Math.round(maxExtra / 60)} minutes of the earliest has a finite recovery for every avoidable elevator failure in this model. The earliest itinerary below is a reference, not a resilient optimum.</p>
+      ${singlePoints.length ? `<p>Unavoidable single points of failure: ${singlePoints.map(item => `#${html(item.lift)} at ${html(item.stationName)}`).join(', ')}.</p>` : ''}</section>`;
+    const extra = resilient.seconds - fastest.seconds;
+    const saving = fastest.worstAvoidable != null && resilient.worstAvoidable != null ? fastest.worstAvoidable - resilient.worstAvoidable : null;
     const worstText = route => route.worst == null
       ? `<span class="single-point">stranded by ${route.attempts.filter(item => item.arrival == null).map(item => `#${html(item.lift)}`).join(', ')}</span>`
       : `worst ${timeText(route.worst - route.departure)}`;
@@ -182,8 +190,10 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
     }).join('');
     return `<section class="network-card network-resilience">
       <h3>If an elevator fails on the way</h3>
+      ${!same && saving > 0 ? `<p class="network-insight"><strong>${timeText(saving)} less in the avoidable-failure worst case</strong><br>${extra === 0 ? 'No extra time in normal service' : `${timeText(extra)} extra in normal service`} · compared with the earliest journey. ${singlePoints.length ? 'Unavoidable single points of failure remain below.' : ''}</p>` : ''}
       <p>Each elevator on the journey is assumed out when the rider reaches it; the planner then looks again from that landing, at that time, walking back or riding out and back if needed.</p>
       <div class="network-compare">${card(fastest, 'Earliest journey', same)}${same ? '' : card(resilient, `Resilient journey${resilient.avoids.length ? ` · avoids #${resilient.avoids.map(html).join(', #')}` : ''}`, true)}</div>
+      ${same ? '' : `<details class="network-steps"><summary>Show resilient journey itinerary</summary><ol class="network-legs">${outline(resilient.legs)}</ol></details>`}
       ${same && feasible ? `<p class="network-meta">Among journeys arriving within ${Math.round(maxExtra / 60)} minutes of the earliest, this earliest journey also has the smallest worst case for avoidable failures.</p>` : ''}
       ${feasible ? '' : `<p class="network-turn" role="note">Every journey within ${Math.round(maxExtra / 60)} minutes of the earliest can be stranded by an elevator that some later journey avoids.</p>`}
       ${singlePoints.length ? `<p class="network-turn" role="note">Single point of failure: ${singlePoints.map(item => `#${html(item.lift)} at ${html(item.stationName)}`).join(', ')}. No step-free journey found within three hours and three trains avoids it; check it before leaving.</p>` : ''}
@@ -200,6 +210,7 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
     if (!fromStation || !entrance || !toStation) return;
     const from = { ...(entrances.find(point => point.id === entrance) || { id: entrance, name: entrance }), station: fromStation };
     const current = ++token;
+    comparison = null;
     const useExample = exampleMode;
     const departure = body.querySelector('#net-departure').value;
     const result = body.querySelector('#network-result');
@@ -213,8 +224,14 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
         call('networkReach', { from: entrance, at, notices: status })
       ]);
       if (current !== token) return;
-      result.innerHTML = (useExample ? '<p class="network-meta">Example scenario: the selected historical schedule with no closures applied, not current elevator status.</p>' : '') + journeyHtml(journey, from, toStation) +
-        (journey.journey ? '<div id="network-resilience"><p class="network-meta" role="status">Testing each elevator on the way…</p></div>' : '') + reachHtml(reach, from);
+      const today = bostonTime(Math.floor(Date.now() / 1000)).date;
+      const scenario = useExample ? 'Historical example: no closures applied, not a live status.' : journey.date === today ? 'Current elevator closures applied.' : `Hypothetical ${journey.date} departure: current elevator closures are applied; future or historical elevator status is not predicted.`;
+      const coverage = journey.coverage ? ` Bundled MBTA timetable: ${journey.coverage.from} to ${journey.coverage.through}.` : '';
+      const incomplete = journey.unmapped?.length ? ` ${journey.unmapped.length} reported closed elevators are outside the mapped network; their impact is unknown.` : '';
+      comparison = { current, entrance, at, rows: reach.rows };
+      result.innerHTML = `<p class="network-meta">${html(scenario + coverage + incomplete)}</p>` +
+        (journey.journey ? '<div id="network-resilience"><p class="network-meta" role="status">Checking resilience…</p></div>' : '') + journeyHtml(journey, from, toStation) +
+        (status.length ? '<div class="network-card"><button type="button" class="button subtle" data-compare-network>Compare reach with mapped elevators open</button><div id="network-closure-comparison" aria-live="polite"></div></div>' : '') + reachHtml(reach, from);
       if (journey.journey) {
         call('networkResilient', { from: entrance, station: toStation, at, notices: status }).then(resilience => {
           if (current === token) body.querySelector('#network-resilience').innerHTML = resilienceHtml(resilience, from);
@@ -245,6 +262,19 @@ export function setupNetworkView({ call, stations, notices, openStation }) {
   });
   body.addEventListener('submit', search);
   body.addEventListener('click', event => {
+    if (event.target.closest('[data-compare-network]') && comparison) {
+      const saved = comparison, button = event.target.closest('[data-compare-network]');
+      button.disabled = true;
+      const output = body.querySelector('#network-closure-comparison');
+      output.textContent = 'Comparing the same origin and departure with mapped elevators open…';
+      call('networkReach', { from: saved.entrance, at: saved.at, notices: [] }).then(open => {
+        if (comparison !== saved || saved.current !== token) return;
+        const before = new Map(open.rows.map(row => [row.station, row]));
+        const lost = saved.rows.filter(row => row.status === 'UNREACHABLE' && before.get(row.station)?.reached);
+        output.innerHTML = `<p><b>${lost.length} destinations</b> reachable from this entrance with mapped elevators open are not reachable under the selected closures within three hours and three trains${lost.length ? `: ${lost.map(row => html(row.name)).join(', ')}` : '.'}</p><p class="network-meta">One origin and departure, not all station pairs. Missing or unmapped data remains unknown.</p>`;
+      }, error => { if (comparison === saved) output.textContent = `Comparison unavailable: ${error.message}`; }).finally(() => { if (comparison === saved) button.disabled = false; });
+      return;
+    }
     const open = event.target.closest('[data-open-station]');
     if (open) return openStation(open.dataset.openStation);
     const rehearse = event.target.closest('[data-rehearse]');

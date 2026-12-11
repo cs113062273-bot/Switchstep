@@ -169,6 +169,7 @@ function* splitBatches(statement, rows) {
 
 export function* timetableBatches(timetable) {
   const key = (station, point) => `${station}/${point}`;
+  yield ['CREATE (t:TimetableSource {from: $from, through: $through})', { from: timetable.from, through: timetable.through }];
   yield* splitBatches('UNWIND $rows AS x CREATE (p:ServicePattern) SET p = x', timetable.patterns.map(
     ({ id, route, name, headsign }) => ({ id, route, name, headsign })));
   yield* splitBatches('UNWIND $rows AS x CREATE (c:ServiceCalendar) SET c = x', timetable.services);
@@ -204,7 +205,13 @@ const networkEdgesCypher = `MATCH (a:Point)-[:DEPARTS]->(e:Leg)-[:ARRIVES]->(b:P
 // With `at`, closures are fixed to the notices in effect at that instant. With
 // `at = null` every pathway is returned with its lift key, and the archived
 // notice windows are returned so a replay can evaluate status at each check.
-export function networkData(query, date, previous, at, station, closed, pace) {
+export function networkData(query, date, previous, at, station, closed, pace, requireSchedule = true) {
+  const coverage = query('MATCH (t:TimetableSource) RETURN t.from AS from, t.through AS through')[0];
+  if (requireSchedule && (!coverage?.from || !coverage?.through || date < coverage.from || date > coverage.through)) {
+    const error = new Error(`SCHEDULE_UNAVAILABLE: ${date} is outside the bundled timetable${coverage?.from && coverage?.through ? ` (${coverage.from} to ${coverage.through})` : ' or its coverage is unknown'}. No conclusion about route availability can be made.`);
+    error.code = 'SCHEDULE_UNAVAILABLE';
+    throw error;
+  }
   const timeVarying = at == null;
   const effective = timeVarying ? [] : query(`MATCH (s:Station)-[:HAS_LIFT]->(f:Lift)<-[:CLOSES]-(n:LiftNotice)
     WHERE s.id <> $station AND n.start <= $at AND $at < n.end
@@ -213,7 +220,7 @@ export function networkData(query, date, previous, at, station, closed, pace) {
   const notices = timeVarying ? query(`MATCH (f:Lift)<-[:CLOSES]-(n:LiftNotice)
     RETURN f.key AS key, n.id AS id, n.start AS start, n.end AS end ORDER BY start, key`) : undefined;
   const points = query(`MATCH (s:Station)-[:HAS_POINT]->(p:Point)
-    RETURN p.id AS id, p.name AS name, p.kind AS kind, s.id AS station, s.name AS stationName`);
+    RETURN p.id AS id, p.name AS name, p.kind AS kind, p.accessible AS accessible, s.id AS station, s.name AS stationName`);
   const patterns = query(`MATCH (p:ServicePattern)-[call:CALLS_AT]->(stop:Point)
     RETURN p.id AS pattern, p.name AS name, p.headsign AS headsign, p.route AS route, stop.id AS point, call.position AS position,
     call.flags AS flags ORDER BY pattern, position`);
@@ -227,7 +234,7 @@ export function networkData(query, date, previous, at, station, closed, pace) {
       ...(yesterday ? [{ ...row, offset: -86400 }] : []),
       ...(tomorrow ? [{ ...row, offset: 86400 }] : [])
     ]);
-  return { edges, points, patterns, active, ...(notices ? { notices } : {}) };
+  return { edges, points, patterns, active, coverage, ...(notices ? { notices } : {}) };
 }
 
 export function archivedScenario(query, station, entry) {

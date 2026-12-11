@@ -61,60 +61,60 @@
     "native": {
       "station topology": {
         "samples": 90,
-        "p50": 2.44,
-        "p95": 13.43,
-        "p99": 44.36
+        "p50": 2.54,
+        "p95": 13.9,
+        "p99": 55.44
       },
       "lift dependencies": {
         "samples": 90,
-        "p50": 0.43,
-        "p95": 1.15,
-        "p99": 2.17
+        "p50": 0.51,
+        "p95": 1.07,
+        "p99": 1.66
       },
       "archived notice replay": {
         "samples": 159,
-        "p50": 0.17,
-        "p95": 0.38,
-        "p99": 0.52
+        "p50": 0.19,
+        "p95": 0.41,
+        "p99": 0.55
       },
       "hybrid search": {
         "samples": 16,
-        "p50": 3.63,
-        "p95": 4.64,
-        "p99": 4.64
+        "p50": 3.43,
+        "p95": 4.46,
+        "p99": 4.46
       }
     },
     "wasm": {
       "station topology": {
         "samples": 542,
-        "p50": 2.72,
-        "p95": 21.8,
-        "p99": 22.4
+        "p50": 3.05,
+        "p95": 21.73,
+        "p99": 22.76
       },
       "lift dependencies": {
         "samples": 150,
-        "p50": 0.47,
-        "p95": 0.91,
-        "p99": 1.19
+        "p50": 0.5,
+        "p95": 0.93,
+        "p99": 1.23
       },
       "archived notice replay": {
         "samples": 318,
-        "p50": 0.14,
-        "p95": 0.25,
-        "p99": 0.46
+        "p50": 0.15,
+        "p95": 0.24,
+        "p99": 0.44
       },
       "hybrid search": {
         "samples": 16,
-        "p50": 4.31,
-        "p95": 9.91,
-        "p99": 9.91
+        "p50": 4.28,
+        "p95": 10.38,
+        "p99": 10.38
       }
     },
     "endToEnd": {
       "samples": 60,
-      "p50": 12.54,
-      "p95": 82.61,
-      "p99": 84.58
+      "p50": 12.95,
+      "p95": 84,
+      "p99": 91.18
     },
     "note": "Milliseconds per query over every product query issued during verification. WASM times are Relate elapsed_ms; native times include the Node binding call. End-to-end is one full recoveryAnalysis call through WASM."
   },
@@ -131,6 +131,6 @@
     "cpu": "13th Gen Intel(R) Core(TM) i5-13400F",
     "relate": "1.5.0",
     "data": "Fall 2026, 2026-11-27T21:14:36+00:00, version D",
-    "seconds": 165
+    "seconds": 176
   }
 }
