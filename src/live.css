@@ -367,3 +367,14 @@
 @media (max-width: 900px) {
   .workspace[data-view="compare"] > .sidebar { height: min(70svh, 720px); min-height: 300px }
 }
+
+/* Connected context: header and mode switch on one row, the graph right below. */
+.context-head > .context-controls .context-views { margin: 0 }
+.context-head > div > span + span { color: #2f5a50; font-weight: 600 }
+.context-strip .context-head { padding-bottom: 12px }
+.context-strip .context-detail { margin-top: 12px; padding: 8px 14px }
+.context-strip .context-detail p { margin: 2px 0 }
+.context-strip .context-hint { color: #56666b }
+.context-strip .context-canvas { margin-top: 12px }
+.context-foot { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap }
+.context-foot .context-key { margin: 6px 0 }

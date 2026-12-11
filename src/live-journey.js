@@ -192,6 +192,11 @@ export function applyAction(graph, state, plan, action) {
       if (!next.closed.includes(action.lift)) failLift(next, action.lift, { discovered: false, planned: route.map(edge => edge.id) });
       break;
     case 'arm':
+      // Already standing at its landing: the rider finds it out now.
+      if (route[0]?.facility === action.lift && route[0].from === next.position) {
+        if (!next.closed.includes(action.lift)) failLift(next, action.lift, { discovered: true, planned: route.map(edge => edge.id) });
+        break;
+      }
       if (!next.armed.includes(action.lift) && !next.closed.includes(action.lift)) next.armed.push(action.lift);
       event(next, 'arm', { lift: action.lift });
       break;

@@ -2,7 +2,7 @@
 
 **When an elevator fails, find the step-free way out and see which repair restores access.**
 
-[Live demo](https://cs113062273-bot.github.io/Switchstep/) ? [Verification](docs/verification.md) ? [Recovery study](docs/recovery.md) ? [Agent benchmark](docs/agent-benchmark.md) ? [Alert audit](docs/alert-audit.md)
+[Live demo](https://cs113062273-bot.github.io/Switchstep/) · [Verification](docs/verification.md) · [Recovery study](docs/recovery.md) · [Agent benchmark](docs/agent-benchmark.md) · [Alert audit](docs/alert-audit.md)
 
 Switchstep turns MBTA station pathways, elevator alerts and timetables into a Relate graph. Riders can explore step-free routes and rehearse failures; operators can inspect affected connections and repairs; agents can query the same graph through MCP. The browser demo runs Relate WASM locally, without a database server.
 
@@ -18,12 +18,12 @@ In the modeled South Station example, the original route takes 6m 47s, a backup 
 
 | Scenario | What to inspect |
 |---|---|
-| **Surprise elevator failure** ? South Station | Replay the failure at #754. Compare the detour from the landing with the backup route in **Risk analysis**. |
-| **Multiple elevator closures** ? Government Center | Open **Impact** to see which entrance?platform connections remain and what each repair restores. |
-| **Rail turnback recovery** ? Revere Beach | Open **Recovery** to follow a scheduled ride to Wonderland and back, exiting via #884 in 13m 21s. |
-| **Historical elevator outage** ? South Station | Inspect the archived #926 closure and the other doorways that still reach the platform. |
-| **Conflicting accessibility records** ? Copley | Compare the elevator notice and the GTFS accessibility record in **Evidence**. |
-| **Wait for a reopened lift** ? Community College | Replay the archived outage and see the minute-by-minute status checks in **Recovery**. |
+| **Surprise elevator failure** · South Station | Replay the failure at #754. Compare the detour from the landing with the backup route in **Risk analysis**. |
+| **Multiple elevator closures** · Government Center | Open **Impact** to see which entrance–platform connections remain and what each repair restores. |
+| **Rail turnback recovery** · Revere Beach | Open **Recovery** to follow a scheduled ride to Wonderland and back, exiting via #884 in 13m 21s. |
+| **Historical elevator outage** · South Station | Inspect the archived #926 closure and the other doorways that still reach the platform. |
+| **Conflicting accessibility records** · Copley | Compare the elevator notice and the GTFS accessibility record in **Evidence**. |
+| **Wait for a reopened lift** · Community College | Replay the archived outage and see the minute-by-minute status checks in **Recovery**. |
 
 In **Walk it live**, move the rider through the station or fail an elevator on arrival. Switchstep replans from the rider's current position, retains the walked path and shows available fallbacks. Open **Connected context** to inspect the current journey, its events and affected places in the graph. **Tools** can import another GTFS feed; a Greater Sydney snapshot is included.
 
@@ -61,7 +61,7 @@ The [independent verification](docs/verification.md) reports no disagreements in
 | `npm run verify:mcp` | Exercise the MCP server through a client |
 | `npm run bench:search` | Compare full-text and hybrid search |
 
-The recovery study found an alternative doorway for 164 of 260 newly disconnected entrance?platform pairs across 53 recorded notices. In the agent benchmark, the current tools produced 86, 93 and 100 correct answers out of 100 for the three tested local models; their model-only scores were 28, 25 and 24. The reports describe the datasets, conditions and held-out results.
+The recovery study found an alternative doorway for 164 of 260 newly disconnected entrance–platform pairs across 53 recorded notices. In the agent benchmark, the current tools produced 86, 93 and 100 correct answers out of 100 for the three tested local models; their model-only scores were 28, 25 and 24. The reports describe the datasets, conditions and held-out results.
 
 More reproduction details and data preparation instructions are in [evaluation](docs/evaluation.md), [verification](docs/verification.md), and the linked studies.
 
@@ -93,6 +93,7 @@ The committed native `store/mbta.rl` is built from the same station, alert and t
 | `plan_archived_rail_detour` | Dated detour with up to two scheduled rides; `@exit` allows any street exit |
 | `elevators_out_now` | The MBTA closures in effect now applied to the graph: stranded platforms, days out, what each reopening restores, and alerts that leave out a stranded platform |
 | `check_trip_now` | Whether a usual trip still works under the closures in effect now: `ok`, `slower`, `detour` (with the other doorway), `cut` or `none` |
+| `plan_network_repairs` | With the closures in effect now, which elevators to reopen first (up to five together) to restore the most stranded platforms network-wide |
 | `plan_network_journey` | Step-free journey between two stations from a named entrance, with the lifts closed now left out |
 | `network_reach` | Stations reachable step-free from an entrance within three hours, with arrival times |
 | `plan_resilient_network_journey` | Journey between stations with the exact earliest worst case if an elevator fails on arrival (within the stated detour limit); names single points of failure |

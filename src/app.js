@@ -1573,9 +1573,9 @@ function showEvidence() {
     })), name, liftText, { selectable: !route?.rides || Boolean(links.length), selected: dependencyEdges.get('evidence') })}</section>` : '';
   const dependencyQuery = result?.queries?.find(row => row.cypher.includes('<-[:NEEDS]-(e:Leg)'));
   const failureMatches = focused && activeFailure?.facility === focused;
-  const projection = failureMatches && result.queries.find(row => row.cypher.includes('AS closed'));
-  const before = projection?.runs.find(run => Array.isArray(run.params.closed) && !run.params.closed.includes(focused));
-  const after = projection?.runs.find(run => Array.isArray(run.params.closed) && run.params.closed.includes(focused));
+  const projection = failureMatches && result.queries?.find(row => row.cypher.includes('AS closed'));
+  const before = projection?.runs?.find(run => Array.isArray(run.params.closed) && !run.params.closed.includes(focused));
+  const after = projection?.runs?.find(run => Array.isArray(run.params.closed) && run.params.closed.includes(focused));
   const causalEvidence = focused && dependencyQuery ? `<section class="evidence-cause" aria-label="How the graph informs this decision">
     <h3>From elevator dependency to route decision</h3>
     <p><b>${html(liftText(focused))}</b> ← <code>NEEDS</code> ← ${links.length} directed ${links.length === 1 ? 'pathway' : 'pathways'} returned for this elevator by the station-wide query below.
@@ -2147,8 +2147,8 @@ function showContext() {
   const caption = `<div class="context-head"><div><h3 id="context-title">Connected context</h3>
     <span>${contextView === 'actual' ? 'Current walkthrough · updates as you walk or change elevator status.' : 'Simulated elevator failure · loops independently of your walkthrough.'}</span>
     <span>Read back from Relate · ${relate.reduce((sum, group) => sum + group.calls, 0)} Cypher calls on Journey, FailureEvent, Lift, Leg, Point, ServicePattern and LiftNotice nodes · ${ms.toFixed(1)} ms</span></div>
-    <div class="context-controls"><button type="button" class="context-close" data-close-context aria-label="Close connected context">×</button></div></div>`;
-  const views = `<div class="context-views" aria-label="Connected context view"><button type="button" data-context-view="illustration" aria-pressed="${contextView === 'illustration'}">Looping illustration</button><button type="button" data-context-view="actual" aria-pressed="${contextView === 'actual'}">Current journey</button></div>`;
+    <div class="context-controls"><div class="context-views" aria-label="Connected context view"><button type="button" data-context-view="illustration" aria-pressed="${contextView === 'illustration'}">Looping illustration</button><button type="button" data-context-view="actual" aria-pressed="${contextView === 'actual'}">Current journey</button></div><button type="button" class="context-close" data-close-context aria-label="Close connected context">×</button></div></div>`;
+  const views = '';
   if (!context.lifts.length && context.nodes.length < 2) {
     strip.classList.add('empty');
     strip.innerHTML = `${caption}${views}<p class="context-empty">No elevator out yet. Click an elevator in the model to see what its failure would cut, or report it out.</p>`;
@@ -2158,7 +2158,8 @@ function showContext() {
   const hasRoutes = context.nodes.some(item => item.type === 'service');
   const routeNote = hasRoutes ? '' : snapshot.routesPending ? 'Timetable unavailable at the start'
     : context.routesKnown === false ? 'No bundled timetable routes' : context.lifts.length ? 'No mapped routes shown' : '';
-  const { place, width, height, column } = contextLayout(context, strip.clientWidth - 24);
+  const pad = getComputedStyle(strip);
+  const { place, width, height, column } = contextLayout(context, strip.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - 4);
   const chain = contextSelection ? contextChain(context, contextSelection) : null;
   const causal = new Set(context.nodes.filter(node => node.type === 'journey' || node.type === 'event' && node.kind === 'fail' || node.type === 'lift' && ['failed', 'what-if'].includes(node.state) || node.type === 'leg' && node.use === 'was-planned' || node.type === 'place' && (node.loss || node.whatIfLoss)).map(node => node.id));
   const emphasize = causal.size > 1;
@@ -2216,13 +2217,12 @@ function showContext() {
   const elapsed = live.contextSnapshot.loopStarted == null ? 0 : (performance.now() - live.contextSnapshot.loopStarted) / 1000;
   const phase = -(elapsed % 9);
   strip.innerHTML = `${caption}${views}<div class="context-detail${context.lifts.some(row => row.state === 'out') ? ' has-outage' : ''}" aria-live="polite">${contextDetail(snapshot)}</div>
-    <p class="context-key">Red: failure · solid: combined closure effects in this walkthrough · dashed: what-if · lift-to-place links: benefit of reopening that lift alone · green: planned · gray: walked</p>
-    ${context.causalEvidence ? `<details class="context-query"><summary>Relate query: elevator → pathway → place, service and failure event</summary><p>${context.causalEvidence.rows.length} rows · Parameters: <code>${html(JSON.stringify(context.causalEvidence.parameters))}</code>. The graph supplies these relationships; access changes are calculated by the route planner.</p><pre>${html(context.causalEvidence.cypher)}</pre></details>` : ''}
-    ${affected.length > 8 ? `<button type="button" class="text-button context-expand" data-context-expand>${contextExpanded ? 'Show fewer places' : `Show all ${affected.length} affected or what-if places`}</button>` : ''}
-    <p class="context-scroll-hint">Scroll to see all connections <span aria-hidden="true">↔</span></p>
     <div class="context-canvas${contextView === 'illustration' ? ' context-loop' : ''}" style="--context-loop-offset:${phase}s" tabindex="0" aria-label="Scroll the context graph"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="Context graph">
       ${titles}${context.links.map(edge).join('').replaceAll('<path class=', '<path pathLength="1" class=')}${context.nodes.map(node).join('')}
-      ${routeNote ? `<text class="context-note" x="${22 + 4 * column}" y="44">${html(routeNote)}</text>` : ''}</svg></div>`;
+      ${routeNote ? `<text class="context-note" x="${22 + 4 * column}" y="44">${html(routeNote)}</text>` : ''}</svg></div>
+    <div class="context-foot"><p class="context-key">Red: failure · solid: combined closure effects in this walkthrough · dashed: what-if · lift-to-place links: benefit of reopening that lift alone · green: planned · gray: walked</p>
+    ${affected.length > 8 ? `<button type="button" class="text-button context-expand" data-context-expand>${contextExpanded ? 'Show fewer places' : `Show all ${affected.length} affected or what-if places`}</button>` : ''}</div>
+    ${context.causalEvidence ? `<details class="context-query"><summary>Relate query: elevator → pathway → place, service and failure event</summary><p>${context.causalEvidence.rows.length} rows · Parameters: <code>${html(JSON.stringify(context.causalEvidence.parameters))}</code>. The graph supplies these relationships; access changes are calculated by the route planner.</p><pre>${html(context.causalEvidence.cypher)}</pre></details>` : ''}`;
   strip.scrollTop = scrollTop;
   strip.querySelector('.context-canvas').scrollLeft = scrollLeft;
   restoreFocus();
@@ -2263,12 +2263,12 @@ function contextDetail({ context, state }) {
     return parts.join(' · ');
   };
   if (!item && !context.lifts.length) return `<p class="context-summary">Your journey · ${timeText(state.elapsed)} walked · ${state.closed.length} ${state.closed.length === 1 ? 'elevator' : 'elevators'} out.</p>`;
-  if (!item) return (context.actualImpact?.length ? `<p class="context-summary"><b>Combined closures in this walkthrough</b> · ${context.actualImpact.length} places affected compared with the mapped station with those lifts open. ${context.jointRepairImpact?.length ? `At ${context.jointRepairImpact.length} of these places, improving access requires reopening several lifts.` : 'Individual reopening effects below may be smaller.'}</p>` : '') + context.lifts.map(row => {
+  if (!item) return (context.actualImpact?.length ? `<p class="context-summary"><b>Combined closures in this walkthrough</b> · ${context.actualImpact.length} places affected compared with the mapped station with those lifts open. ${context.jointRepairImpact?.length ? `At ${context.jointRepairImpact.length} of these places, improving access requires reopening several lifts.` : 'Individual reopening effects below may be smaller.'}</p>` : '') + (context.lifts.some(row => row.state !== 'in-service') ? context.lifts.filter(row => row.state !== 'in-service') : context.lifts).map(row => {
     const failure = row.failure;
     const change = failure?.after === null ? 'no route left' : failure?.before != null && failure?.after != null ? (failure.before === failure.after ? 'route time unchanged' : `${timeText(failure.before)} to ${timeText(failure.after)} to go`) : row.state === 'resolved' ? 'back in service' : row.state === 'out' ? 'out' : row.state === 'in-service' ? 'in service' : 'what if it failed';
     const count = row.cuts.length + row.narrows.length + (row.slows?.length || 0) + (row.moreSlower || 0);
     return `<p class="context-summary"><b>${html(liftLabel(row.lift))}</b> - ${change}${row.state === 'in-service' ? ` - ${row.planned} ${row.planned === 1 ? 'pathway' : 'pathways'} on your plan` : ` - ${count} ${count === 1 ? 'place' : 'places'} ${row.state === 'out' ? 'would benefit from reopening this lift alone' : 'would be affected'}`}.</p>`;
-  }).join('') + '<p class="context-summary">Select a node for details.</p>';
+  }).join('') + '<p class="context-summary context-hint">Select a node to trace its chain here and in the 3D model.</p>';
   const liftDetails = row => {
     const previous = $('context-strip').querySelector('details[data-context-detail]');
     const open = previous?.dataset.contextDetail === contextSelection && previous.open;
