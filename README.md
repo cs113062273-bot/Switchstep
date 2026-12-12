@@ -49,6 +49,12 @@ Open http://127.0.0.1:5173. Use `npm test` for the automated tests and `npm run 
 
 The graph connects `Station` to `Point` and directed `Leg` nodes, with `NEEDS` relationships to each `Lift`. A closure therefore removes every pathway direction that depends on the affected elevator. Journey events link failures and repairs to lifts and places, while timetable nodes provide dated departures for rail recovery. The routing algorithms operate on the projected graph; the Evidence view distinguishes their decisions from the Cypher queries that supply the data.
 
+## How it uses Relate
+
+- **Mode: single file.** The native CLI and MCP server open the committed `store/mbta.rl` read-only (`Database.open(path, { readOnly })`). This file is the persistent graph judges can inspect.
+- **Browser:** the app builds the same graph in memory in a worker with Relate WASM (`new RelateDb`). Nothing is stored there; it is rebuilt from the bundled snapshots on each load.
+- **Why a single file:** one 39 MB file ships with the repo, so a clone runs the MCP tools and benchmarks with no database server or setup, and the browser and native runtimes answer from the same data.
+
 ## Verify the results
 
 The [independent verification](docs/verification.md) reports no disagreements in the covered station and network routing comparisons, including 29,916 zero-or-one-closure scenarios and 360 cross-station cases. The [recovery study](docs/recovery.md), [agent benchmark](docs/agent-benchmark.md), and [alert audit](docs/alert-audit.md) describe their data, results and limitations. Recorded benchmark results are included so the claims can be inspected.
